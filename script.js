@@ -215,7 +215,6 @@ const introSplash = document.getElementById('introSplash');
 const introVideo = document.getElementById('introVideo');
 const introProgressBar = document.getElementById('introProgressBar');
 const introStatusText = document.getElementById('introStatusText');
-const introSkipBtn = document.getElementById('introSkipBtn');
 let introFinished = false;
 
 // Modal Pengaturan
@@ -250,9 +249,6 @@ const btnCopyPinout = document.getElementById('btnCopyPinout');
 // Selektor & Modal Tipe Ikan
 const quickPillFish = document.getElementById('quickPillFish');
 const activeFishPillText = document.getElementById('activeFishPillText');
-const currentFishHeading = document.getElementById('currentFishHeading');
-const currentFishDescription = document.getElementById('currentFishDescription');
-const btnOpenFishModal = document.getElementById('btnOpenFishModal');
 const fishPillButtonsContainer = document.getElementById('fishPillButtonsContainer');
 const fishTypeModal = document.getElementById('fishTypeModal');
 const btnCloseFishModal = document.getElementById('btnCloseFishModal');
@@ -348,14 +344,6 @@ function initIntroSplash() {
       setTimeout(() => {
         dismissIntro();
       }, 350);
-    });
-  }
-
-  // Tombol lewati intro langsung ke website utama
-  if (introSkipBtn) {
-    introSkipBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      dismissIntro();
     });
   }
 
@@ -963,7 +951,6 @@ function renderSchedules() {
   // Event listener tombol toggle & hapus
   document.querySelectorAll('.schedule-toggle').forEach(input => {
     input.addEventListener('change', (e) => {
-      const id = parseInt(e.target.dataset.id);
       const id = parseInt(e.target.dataset.id, 10);
       const schedule = appState.schedules.find(s => s.id === id);
       if (schedule) {
@@ -978,7 +965,6 @@ function renderSchedules() {
 
   document.querySelectorAll('.btn-delete-schedule').forEach(btn => {
     btn.addEventListener('click', (e) => {
-      const id = parseInt(e.currentTarget.dataset.id);
       const id = parseInt(e.currentTarget.dataset.id, 10);
       appState.schedules = appState.schedules.filter(s => s.id !== id);
       if (editingScheduleId === id) editingScheduleId = null;
@@ -1576,9 +1562,6 @@ function initEventListeners() {
   }
 
   // Modal Tipe Ikan
-  if (btnOpenFishModal) {
-    btnOpenFishModal.addEventListener('click', openFishModal);
-  }
   if (quickPillFish) {
     quickPillFish.addEventListener('click', openFishModal);
   }
@@ -1858,12 +1841,6 @@ function renderFishUI() {
   // Update Teks di Banner Atas
   if (activeFishPillText) {
     activeFishPillText.textContent = `${active.icon} ${active.name}`;
-  }
-  if (currentFishHeading) {
-    currentFishHeading.textContent = `${active.icon} ${active.name}${active.latinName ? ' (' + active.latinName + ')' : ''}`;
-  }
-  if (currentFishDescription) {
-    currentFishDescription.innerHTML = `Suhu Ideal: <strong>${active.tempMin} - ${active.tempMax} °C</strong> | Kekeruhan Maks: <strong>&lt; ${active.turbidityMax}%</strong> | Rekomendasi Pakan: <strong>${active.feedDesc}</strong>`;
   }
 
   // Update Label Rentang Skala Suhu di Kartu Suhu Air
