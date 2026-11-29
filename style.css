@@ -78,6 +78,32 @@ body {
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 
+/* Kustomisasi Scrollbar: Modern, Ramping & Halus */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: #94a3b8;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
 /* Container Wrapper */
 .header-container,
 .main-container,
@@ -1208,7 +1234,7 @@ input:checked + .slider:before {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  max-height: 250px;
+  max-height: 320px;
   overflow-y: auto;
   padding-right: 0.25rem;
 }
@@ -1523,13 +1549,16 @@ input:checked + .slider:before {
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  margin-bottom: 1rem;
+  margin-bottom: 1.25rem;
+  box-shadow: var(--shadow-sm);
+  background-color: var(--bg-card);
 }
 
 .iot-table {
   width: 100%;
-  min-width: 480px;
-  border-collapse: collapse;
+  min-width: 580px;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 0.825rem;
   text-align: left;
 }
@@ -1537,48 +1566,135 @@ input:checked + .slider:before {
 .iot-table th {
   background-color: var(--bg-subtle);
   color: var(--text-main);
-  font-weight: 600;
-  padding: 0.65rem 0.85rem;
-  border-bottom: 1px solid var(--border);
+  font-weight: 700;
+  font-size: 0.775rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.75rem 1rem;
+  border-bottom: 2px solid var(--border);
+  white-space: nowrap;
 }
 
 .iot-table td {
-  padding: 0.65rem 0.85rem;
+  padding: 0.85rem 1rem;
   border-bottom: 1px solid var(--border);
   color: var(--text-main);
-  vertical-align: top;
-  line-height: 1.45;
+  vertical-align: middle;
+  line-height: 1.5;
+  transition: background-color 0.15s ease;
 }
 
 .iot-table tr:last-child td {
   border-bottom: none;
 }
 
+/* Light mode hover (lembut, tidak putih silau) */
 .iot-table tr:hover td {
-  background-color: #f8fafc;
+  background-color: rgba(2, 132, 199, 0.05);
 }
 
-.pin-chip {
-  display: inline-block;
-  background-color: #0284c7;
-  color: #ffffff;
-  padding: 0.15rem 0.45rem;
-  border-radius: 4px;
-  font-family: monospace;
+/* Komponen Kolom 1 */
+.component-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.comp-icon {
+  font-size: 1.4rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.comp-name {
+  display: block;
   font-weight: 700;
-  font-size: 0.775rem;
+  color: var(--text-main);
+  font-size: 0.85rem;
 }
 
-.pin-chip-subtle {
+.comp-tag {
   display: inline-block;
-  background-color: #f1f5f9;
-  color: #334155;
-  padding: 0.15rem 0.4rem;
-  border-radius: 4px;
-  font-family: monospace;
+  font-size: 0.7rem;
   font-weight: 600;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* Wire list with color dots */
+.wire-list,
+.pin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.wire-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   font-size: 0.775rem;
-  border: 1px solid var(--border);
+  font-weight: 500;
+  color: var(--text-main);
+  white-space: nowrap;
+  line-height: 1.4;
+  height: 24px;
+}
+
+.wire-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.wire-red .wire-dot    { background-color: #ef4444; box-shadow: 0 0 6px rgba(239, 68, 68, 0.5); }
+.wire-black .wire-dot  { background-color: #334155; box-shadow: 0 0 6px rgba(51, 65, 85, 0.5); }
+.wire-yellow .wire-dot { background-color: #eab308; box-shadow: 0 0 6px rgba(234, 179, 8, 0.5); }
+.wire-blue .wire-dot   { background-color: #0284c7; box-shadow: 0 0 6px rgba(2, 132, 199, 0.5); }
+.wire-orange .wire-dot { background-color: #f97316; box-shadow: 0 0 6px rgba(249, 115, 22, 0.5); }
+.wire-purple .wire-dot { background-color: #a855f7; box-shadow: 0 0 6px rgba(168, 85, 247, 0.5); }
+.wire-green .wire-dot  { background-color: #22c55e; box-shadow: 0 0 6px rgba(34, 197, 94, 0.5); }
+
+/* Modern Pin Badges */
+.pin-badge {
+  display: inline-flex;
+  align-items: center;
+  font-family: 'JetBrains Mono', Consolas, Menlo, Monaco, monospace;
+  font-size: 0.75rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 5px;
+  white-space: nowrap;
+  font-weight: 600;
+  line-height: 1.4;
+  height: 24px;
+  width: fit-content;
+}
+
+.pin-badge.pin-power {
+  background-color: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.pin-badge.pin-gnd {
+  background-color: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.pin-badge.pin-gpio {
+  background-color: #e0f2fe;
+  color: #0284c7;
+  border: 1px solid #bae6fd;
+  font-weight: 700;
+}
+
+.col-note {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.45;
 }
 
 .iot-steps-list {
@@ -2360,7 +2476,49 @@ body.dark-theme .modal-header {
 }
 
 body.dark-theme .modal-footer {
-  border-top-color: #1f2d47;
+  background-color: #17233d !important;
+  border-top-color: #1f2d47 !important;
+}
+
+body.dark-theme .btn-secondary {
+  background-color: #1e293b;
+  color: #f8fafc;
+  border-color: #2e3e5c;
+}
+
+body.dark-theme .btn-secondary:hover {
+  background-color: #243450;
+  border-color: #38bdf8;
+  color: #38bdf8;
+}
+
+body.dark-theme .radio-label {
+  background-color: #17233d;
+  border-color: #1f2d47;
+  color: #f8fafc;
+}
+
+body.dark-theme .radio-label:hover {
+  background-color: #1a2a4a;
+  border-color: #38bdf8;
+}
+
+body.dark-theme .guide-box {
+  background-color: #17233d;
+  border-color: #1f2d47;
+  color: #cbd5e1;
+}
+
+body.dark-theme .guide-box h4 {
+  color: #f8fafc;
+}
+
+body.dark-theme .guide-box ul {
+  color: #94a3b8;
+}
+
+body.dark-theme .guide-box strong {
+  color: #38bdf8;
 }
 
 body.dark-theme .modal-close {
@@ -2407,9 +2565,93 @@ body.dark-theme .fish-spec-chip {
   color: #cbd5e1;
 }
 
+body.dark-theme .iot-table-wrapper {
+  background-color: #131c31;
+  border-color: #1f2d47;
+}
+
+body.dark-theme .iot-table th {
+  background-color: #17233d;
+  color: #94a3b8;
+  border-bottom: 2px solid #243450;
+}
+
+body.dark-theme .iot-table td {
+  border-bottom-color: #1f2d47;
+  color: #f8fafc;
+}
+
+/* HOVER TABEL DI DARK THEME: JANGAN PERNAH JADI PUTIH! Gunakan navy-glow yang mewah */
+body.dark-theme .iot-table tr:hover td {
+  background-color: #192744 !important;
+}
+
+body.dark-theme .comp-name {
+  color: #f8fafc;
+}
+
+body.dark-theme .comp-tag {
+  color: #94a3b8;
+}
+
+body.dark-theme .wire-item {
+  color: #cbd5e1;
+}
+
+body.dark-theme .wire-black .wire-dot {
+  background-color: #94a3b8;
+}
+
+body.dark-theme .pin-badge.pin-power {
+  background-color: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+}
+
+body.dark-theme .pin-badge.pin-gnd {
+  background-color: rgba(100, 116, 139, 0.22);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+body.dark-theme .pin-badge.pin-gpio {
+  background-color: rgba(2, 132, 199, 0.22);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+}
+
+body.dark-theme .col-note {
+  color: #94a3b8;
+}
+
+body.dark-theme .col-note strong {
+  color: #f8fafc;
+}
+
+body.dark-theme .iot-section-title {
+  color: #f8fafc;
+  border-bottom-color: #1f2d47;
+}
+
+body.dark-theme .iot-guide-intro {
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.14) 0%, rgba(22, 163, 74, 0.08) 100%);
+  border-color: #1f2d47;
+  color: #cbd5e1;
+}
+
+body.dark-theme .iot-guide-intro strong {
+  color: #38bdf8;
+}
+
 body.dark-theme .iot-step-item {
-  background-color: #1e293b;
-  border-color: #2e3e5c;
+  background-color: #17233d;
+  border-color: #1f2d47;
+}
+
+body.dark-theme .iot-step-item:hover {
+  border-color: #38bdf8;
+  background-color: #1a2a4c;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 }
 
 body.dark-theme .iot-step-body h4 {
@@ -2424,6 +2666,20 @@ body.dark-theme .iot-alert-box {
   background-color: rgba(217, 119, 6, 0.15);
   border-color: #78350f;
   color: #fde68a;
+}
+
+body.dark-theme ::-webkit-scrollbar-thumb {
+  background-color: #2e3e5c;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+body.dark-theme ::-webkit-scrollbar-thumb:hover {
+  background-color: #38bdf8;
+}
+
+body.dark-theme * {
+  scrollbar-color: #2e3e5c transparent;
 }
 
 body.dark-theme .app-footer {
