@@ -51,7 +51,10 @@ const DEFAULT_STATE = {
   // Sensor
   currentTemp: 28.4,
   currentTurbidity: 18,
-  sugenoScore: 0.85,
+  foodDistanceCm: 5.0,
+  foodLevelPercent: 85,
+  sugenoScore: 0.88,
+  sugenoDecision: 'Sangat Layak (Kondisi Prima)',
 
   // Jadwal Pakan (Disesuaikan porsi bulat & ideal untuk ikan kecil)
   schedules: [
@@ -175,6 +178,9 @@ const feedTodayBarEl = document.getElementById('feedTodayBar');
 const storageGramsEl = document.getElementById('storageGrams');
 const storageStatusEl = document.getElementById('storageStatus');
 const storageBarEl = document.getElementById('storageBar');
+const storageDistanceBadge = document.getElementById('storageDistanceBadge');
+const storageSensorInfo = document.getElementById('storageSensorInfo');
+const storageUnitEl = document.getElementById('storageUnit');
 const btnRefill = document.getElementById('btnRefill');
 
 // Banner & Waktu
@@ -208,6 +214,8 @@ const waterStatusSummaryTitle = document.getElementById('waterStatusSummaryTitle
 const waterStatusSummaryDesc = document.getElementById('waterStatusSummaryDesc');
 const waterTempSummaryText = document.getElementById('waterTempSummaryText');
 const waterTurbSummaryText = document.getElementById('waterTurbSummaryText');
+const waterUltrasonicSummaryText = document.getElementById('waterUltrasonicSummaryText');
+const waterFuzzySummaryText = document.getElementById('waterFuzzySummaryText');
 const waterReadingsList = document.getElementById('waterReadingsList');
 
 // Layar Intro / Splash
@@ -529,9 +537,27 @@ function renderFeedMetrics() {
   feedPercentTodayEl.textContent = `${percentToday}%`;
   feedTodayBarEl.style.width = `${percentToday}%`;
 
-  // Sisa di Tabung Dispenser
-  storageGramsEl.textContent = appState.storageRemaining;
-  const storagePercent = Math.max(0, Math.round((appState.storageRemaining / appState.storageCapacity) * 100));
+  // Sisa di Tabung Dispenser (Sensor Ultrasonik HC-SR04)
+  const distCm = (appState.foodDistanceCm !== undefined && appState.foodDistanceCm !== null && !isNaN(appState.foodDistanceCm)) 
+    ? parseFloat(appState.foodDistanceCm) : 5.0;
+  
+  let storagePercent = appState.foodLevelPercent;
+  if (storagePercent === undefined || storagePercent === null || isNaN(storagePercent)) {
+    storagePercent = Math.max(0, Math.min(100, Math.round((appState.storageRemaining / appState.storageCapacity) * 100)));
+  } else {
+    storagePercent = Math.max(0, Math.min(100, Math.round(storagePercent)));
+  }
+
+  // Tampilkan angka persentase utama & jarak cm
+  storageGramsEl.textContent = storagePercent;
+  if (storageUnitEl) storageUnitEl.textContent = '%';
+  if (storageDistanceBadge) storageDistanceBadge.textContent = `(${distCm.toFixed(1)} cm)`;
+
+  const estGrams = Math.round((storagePercent / 100) * (appState.storageCapacity || 850));
+  if (storageSensorInfo) {
+    storageSensorInfo.textContent = `${distCm.toFixed(1)} cm (~${estGrams} gr)`;
+  }
+
   storageBarEl.style.width = `${storagePercent}%`;
 
   if (storagePercent <= 15) {
@@ -748,7 +774,9 @@ async function dispenseFeed(grams, source = 'Manual') {
 
   if (success) {
     // Hitung pengurangan di tabung & penambahan hari ini
-    appState.storageRemaining -= grams;
+    appState.storageRemaining = Math.max(0, appState.storageRemaining - grams);
+    appState.foodLevelPercent = Math.min(100, Math.max(0, Math.round((appState.storageRemaining / appState.storageCapacity) * 100)));
+    appState.foodDistanceCm = Math.min(25.0, 25.0 - (appState.foodLevelPercent / 100.0) * (25.0 - 4.0));
     appState.feedToday += grams;
     appState.feedCountToday += 1;
 
@@ -759,6 +787,7 @@ async function dispenseFeed(grams, source = 'Manual') {
 
     saveState();
     renderFeedMetrics();
+    renderWaterTextSummary();
 
     feedActionStatusText.textContent = `Servo membuka katup (${formatFeedDuration(grams)})...`;
     setTimeout(() => {
@@ -1136,6 +1165,38 @@ function renderWaterTextSummary() {
     else if (turb > maxTurb) turbNote = `Mulai Sedikit Keruh (> ${maxTurb}%)`;
     waterTurbSummaryText.innerHTML = `<strong>${turb}%</strong> — ${turbNote}`;
   }
+
+  if (waterUltrasonicSummaryText) {
+    const dist = (appState.foodDistanceCm !== null && appState.foodDistanceCm !== undefined && !isNaN(appState.foodDistanceCm)) ? parseFloat(appState.foodDistanceCm) : 5.0;
+    const pct = (appState.foodLevelPercent !== null && appState.foodLevelPercent !== undefined && !isNaN(appState.foodLevelPercent)) ? parseFloat(appState.foodLevelPercent) : 85;
+    const g = Math.round((pct / 100) * 850);
+    let note = 'Stok Pakan Siap & Aman';
+    if (pct <= 8) note = '<span style="color:#dc2626; font-weight:700;">Stok Pakan Kritis / Habis!</span>';
+    else if (pct <= 30) note = '<span style="color:#d97706; font-weight:700;">Stok Menipis</span>';
+    waterUltrasonicSummaryText.innerHTML = `<strong>Jarak ${dist.toFixed(1)} cm (${Math.round(pct)}%)</strong> — ${note} (~${g} gr)`;
+  }
+
+  if (waterFuzzySummaryText) {
+    const score = (appState.sugenoScore !== null && appState.sugenoScore !== undefined && !isNaN(appState.sugenoScore)) ? parseFloat(appState.sugenoScore) : 0.88;
+    let decision = appState.sugenoDecision || '';
+    if (!decision) {
+      if (appState.foodLevelPercent !== undefined && appState.foodLevelPercent <= 8) {
+        decision = 'Pakan Habis / Kritis (Proteksi Katup)';
+      } else if (score >= 0.70) {
+        decision = 'Sangat Layak (Kondisi Kolam Prima)';
+      } else if (score >= 0.45) {
+        decision = 'Cukup Layak (Porsi Standar)';
+      } else if (temp > maxT) {
+        decision = 'Tunda Pakan: Suhu Air Hangat/Panas';
+      } else if (temp < minT) {
+        decision = 'Tunda Pakan: Suhu Air Dingin';
+      } else {
+        decision = 'Tunda Pakan: Air Kolam Sedang Keruh';
+      }
+    }
+    const scoreClass = score >= 0.60 ? 'color:#16a34a;' : (score >= 0.35 ? 'color:#d97706;' : 'color:#dc2626;');
+    waterFuzzySummaryText.innerHTML = `<strong>Skor <span style="${scoreClass}">${score.toFixed(2)}</span></strong> — ${decision}`;
+  }
 }
 
 /**
@@ -1257,6 +1318,9 @@ function startSensorMonitoring() {
                   kekeruhan: (rawData.kekeruhan !== undefined && rawData.kekeruhan !== null) ? Number(rawData.kekeruhan) : 18,
                   turbidityAdc: rawData.turbidityAdc !== undefined ? Number(rawData.turbidityAdc) : null,
                   sisa_pakan: (rawData.sisa_pakan !== undefined && rawData.sisa_pakan !== null) ? Number(rawData.sisa_pakan) : (rawData.stockGrams !== undefined ? Number(rawData.stockGrams) : 850),
+                  food_distance_cm: (rawData.food_distance_cm !== undefined && rawData.food_distance_cm !== null) ? Number(rawData.food_distance_cm) : null,
+                  food_level_percent: (rawData.food_level_percent !== undefined && rawData.food_level_percent !== null) ? Number(rawData.food_level_percent) : null,
+                  sugenoDecision: rawData.sugenoDecision || null,
                   feed_today: rawData.feed_today ?? 120,
                   feed_target: rawData.feed_target ?? 150,
                   sugenoScore: rawData.sugenoScore ?? null,
@@ -1275,6 +1339,15 @@ function startSensorMonitoring() {
           if (data.kekeruhan !== undefined) updateTurbidity(data.kekeruhan);
           if (data.sisa_pakan !== undefined) {
             appState.storageRemaining = data.sisa_pakan;
+          }
+          if (data.food_distance_cm !== undefined && data.food_distance_cm !== null && !isNaN(data.food_distance_cm)) {
+            appState.foodDistanceCm = data.food_distance_cm;
+          }
+          if (data.food_level_percent !== undefined && data.food_level_percent !== null && !isNaN(data.food_level_percent)) {
+            appState.foodLevelPercent = data.food_level_percent;
+          }
+          if (data.sugenoDecision) {
+            appState.sugenoDecision = data.sugenoDecision;
           }
           if (data.feed_today !== undefined) {
             appState.feedToday = data.feed_today;
@@ -1319,8 +1392,20 @@ function startSensorMonitoring() {
           if (data.kekeruhan !== undefined) updateTurbidity(data.kekeruhan);
           if (data.sisa_pakan !== undefined) {
             appState.storageRemaining = data.sisa_pakan;
-            renderFeedMetrics();
           }
+          if (data.food_distance_cm !== undefined && data.food_distance_cm !== null && !isNaN(data.food_distance_cm)) {
+            appState.foodDistanceCm = data.food_distance_cm;
+          }
+          if (data.food_level_percent !== undefined && data.food_level_percent !== null && !isNaN(data.food_level_percent)) {
+            appState.foodLevelPercent = data.food_level_percent;
+          }
+          if (data.sugenoScore !== undefined && data.sugenoScore !== null) {
+            appState.sugenoScore = parseFloat(data.sugenoScore);
+          }
+          if (data.sugenoDecision) {
+            appState.sugenoDecision = data.sugenoDecision;
+          }
+          renderFeedMetrics();
 
           updateConnectionBadge(true);
           renderWaterTextSummary();
@@ -1351,6 +1436,27 @@ function startSensorMonitoring() {
       newTurb = Math.max(12, Math.min(45, newTurb));
       updateTurbidity(newTurb);
 
+      // Hitung evaluasi Fuzzy Sugeno dinamis di mode simulasi
+      const simPct = (appState.foodLevelPercent !== undefined && !isNaN(appState.foodLevelPercent)) ? appState.foodLevelPercent : 85;
+      const tNorm = Math.max(0, Math.min(1, 1 - Math.abs(newTemp - 27.5) / 5.5));
+      const turbNorm = Math.max(0, Math.min(1, (35 - newTurb) / 25));
+      const foodNorm = Math.max(0, Math.min(1, (simPct - 10) / 40));
+      appState.sugenoScore = Math.max(0.05, Math.min(1.0, 0.45 * tNorm + 0.35 * turbNorm + 0.20 * foodNorm));
+      if (simPct <= 8) {
+        appState.sugenoDecision = 'Pakan Habis / Kritis (Proteksi Katup)';
+      } else if (appState.sugenoScore >= 0.70) {
+        appState.sugenoDecision = 'Sangat Layak (Kondisi Kolam Prima)';
+      } else if (appState.sugenoScore >= 0.45) {
+        appState.sugenoDecision = 'Cukup Layak (Porsi Standar)';
+      } else if (newTemp > 31.0) {
+        appState.sugenoDecision = 'Tunda Pakan: Suhu Air Terlalu Hangat';
+      } else if (newTemp < 23.0) {
+        appState.sugenoDecision = 'Tunda Pakan: Suhu Air Terlalu Dingin';
+      } else {
+        appState.sugenoDecision = 'Tunda Pakan: Air Kolam Sedang Keruh';
+      }
+
+      renderFeedMetrics();
       renderWaterTextSummary();
 
       // Catat ke riwayat teks berkala (setiap 30 detik agar rapi)
@@ -1428,9 +1534,12 @@ function initEventListeners() {
       const g = parseInt(tambah);
       if (!isNaN(g) && g > 0) {
         appState.storageRemaining = Math.min(appState.storageCapacity, appState.storageRemaining + g);
+        appState.foodLevelPercent = Math.min(100, Math.max(0, Math.round((appState.storageRemaining / appState.storageCapacity) * 100)));
+        appState.foodDistanceCm = Math.max(4.0, 25.0 - (appState.foodLevelPercent / 100.0) * (25.0 - 4.0));
         saveState();
         renderFeedMetrics();
-        alert(`Berhasil mengisi tabung pakan! Total pakan saat ini: ${appState.storageRemaining} gram.`);
+        renderWaterTextSummary();
+        alert(`Berhasil mengisi tabung pakan! Level pakan ultrasonik: ${appState.foodLevelPercent}% (${appState.foodDistanceCm.toFixed(1)} cm / ~${appState.storageRemaining} gram).`);
       }
     }
   });
@@ -1539,11 +1648,11 @@ function initEventListeners() {
     btnCopyPinout.addEventListener('click', () => {
       const pinoutText = 
 `[SKEMA PINOUT ESP32 - AMBAJAYA FISH]
-- Sensor Suhu DS18B20  : GPIO 4  (D4, Pull-Up 4.7k ke 3.3V)
-- Sensor Kekeruhan Air : GPIO 34 (ADC1 Analog)
-- Motor Servo Pakan    : GPIO 18 (PWM Signal)
-- HX711 Load Cell      : GPIO 16 (DOUT) & GPIO 17 (SCK)
-- Common Ground (GND)  : Hubungkan semua pin GND bersama`;
+- Sensor Suhu DS18B20      : GPIO 4  (D4, Pull-Up 4.7k ke 3.3V)
+- Sensor Kekeruhan Air     : GPIO 34 (ADC1 Analog)
+- Motor Servo Pakan        : GPIO 18 (PWM Signal)
+- HC-SR04 Sensor Ultrasonik: GPIO 16 (TRIG) & GPIO 17 (ECHO)
+- Common Ground (GND)      : Hubungkan semua pin GND bersama`;
 
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(pinoutText).then(() => {

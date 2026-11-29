@@ -5,17 +5,18 @@
  * ==============================================================================
  * 
  * Hardware Pin Mapping:
- * - DS18B20 Waterproof Temp : GPIO 4  (Pull-up resistor 4.7k ke 3.3V)
- * - Turbidity Sensor (ADC1)  : GPIO 34 (Analog Read 12-bit)
- * - HX711 Load Cell DT/SCK   : GPIO 16 (DOUT) & GPIO 17 (SCK) -> Timbangan Pakan
- * - Servo Feeder Signal      : GPIO 18 (PWM 50Hz)
+ * - DS18B20 Waterproof Temp     : GPIO 4  (Pull-up resistor 4.7k ke 3.3V)
+ * - Turbidity Sensor (ADC1)      : GPIO 34 (Analog Read 12-bit)
+ * - HC-SR04 Ultrasonic Trigger   : GPIO 16 (Output Pulsa Trigger)
+ * - HC-SR04 Ultrasonic Echo      : GPIO 17 (Input Pulsa Echo) -> Pengukur Level Pakan Tabung
+ * - Servo Feeder Signal          : GPIO 18 (PWM 50Hz)
  * 
  * Fitur Utama yang Digabungkan:
- * 1. Logika Fuzzy Sugeno (Zero-Order) untuk penentuan kelayakan pakan otomatis.
+ * 1. Logika Fuzzy Sugeno (Zero-Order) 3-Input: Suhu Air, Kekeruhan Air, dan Level Stok Pakan Ultrasonik.
  * 2. Pembacaan Akurat Sensor Suhu DS18B20 & Kekeruhan Air (ADC + Persentase %).
- * 3. Timbangan Pakan Real-time menggunakan HX711 Load Cell (dalam satuan Gram).
+ * 3. Sensor Jarak Ultrasonik HC-SR04 untuk mengukur ketinggian permukaan pakan di tabung (jarak cm & persen %).
  * 4. Sinkronisasi Dua Arah dengan Firebase Realtime Database:
- *    - Upload telemetri sensor secara berkala.
+ *    - Upload telemetri sensor secara berkala (suhu, kekeruhan, level pakan ultrasonik, skor fuzzy).
  *    - Mendengarkan trigger perintah pakan dari Web Dashboard (Manual / Jadwal).
  *    - Otomatis mereset status trigger setelah motor servo selesai berputar.
  * 5. Dukungan WebServer Lokal (Port 80) sebagai fallback jika tanpa internet.
@@ -27,7 +28,6 @@
 #include <WebServer.h>
 #include <OneWire.h>
 #include <DallasTemperature.h>
-#include <HX711.h>
 #include <ESP32Servo.h>
 
 // ==============================================================================
@@ -35,8 +35,8 @@
 // ==============================================================================
 constexpr uint8_t PIN_ONEWIRE   = 4;   // DS18B20 OneWire Bus
 constexpr uint8_t PIN_TURBIDITY = 34;  // Turbidity Sensor (ADC1, aman saat Wi-Fi aktif)
-constexpr uint8_t PIN_HX_DOUT   = 16;  // HX711 Data
-constexpr uint8_t PIN_HX_SCK    = 17;  // HX711 Clock
+constexpr uint8_t PIN_TRIG      = 16;  // HC-SR04 Ultrasonic Trigger
+constexpr uint8_t PIN_ECHO      = 17;  // HC-SR04 Ultrasonic Echo
 constexpr uint8_t PIN_SERVO     = 18;  // Motor Servo Dispenser Pakan
 
 // ==============================================================================
@@ -57,31 +57,41 @@ const char *FIREBASE_AUTH_TOKEN = "AIzaSyBJ56CgfhMKdp9HY9V6o1YbYz7Qb8Q374E";
 const char *FIREBASE_ROOT_CA = "";  
 
 // ==============================================================================
-// 3. KALIBRASI TIMBANGAN HX711 & PARAMETER SERVO
 // ==============================================================================
-constexpr float CALIBRATION_FACTOR = 420.0f; // Kalibrasi untuk load cell (ubah sesuai beban kalibrasi)
-constexpr float STOCK_MIN_GRAMS    = 5.0f;   // Batas minimum stok pakan di tabung
-constexpr uint32_t FEED_INTERVAL_MS = 5UL * 60UL * 60UL * 1000UL; // Interval jeda pakan (5 jam)
+// 3. KALIBRASI SENSOR ULTRASONIK HC-SR04 & PARAMETER SERVO
+// ==============================================================================
+// Jarak sensor ke dasar saat tabung pakan kosong (cm)
+constexpr float CONTAINER_DEPTH_CM  = 25.0f;
+// Jarak sensor ke permukaan pelet saat tabung pakan terisi penuh (cm)
+constexpr float DISTANCE_FULL_CM    = 4.0f;
+// Estimasi bobot pakan saat tabung terisi 100% penuh (gram)
+constexpr float HOPPER_MAX_GRAMS    = 850.0f;
+// Batas minimum persentase pakan di tabung (di bawah ini dianggap kritis/habis)
+constexpr float STOCK_MIN_PERCENT   = 8.0f;
+
+constexpr uint32_t FEED_INTERVAL_MS = 5UL * 60UL * 60UL * 1000UL; // Interval jeda pakan manual (5 jam)
 constexpr uint32_t DEFAULT_SERVO_OPEN_MS = 2500; // Durasi default pakan jika tidak ditentukan (2.5 detik)
-constexpr int SERVO_CLOSED_DEG     = 10;     // Sudut servo tertutup rapat
-constexpr int SERVO_OPEN_DEG       = 80;     // Sudut servo terbuka menuang pakan
+constexpr int SERVO_CLOSED_DEG      = 10;     // Sudut servo tertutup rapat
+constexpr int SERVO_OPEN_DEG        = 80;     // Sudut servo terbuka menuang pakan
 
 // Inisialisasi Objek Hardware & Server
 OneWire oneWire(PIN_ONEWIRE);
 DallasTemperature tempSensor(&oneWire);
-HX711 scale;
 Servo feeder;
 WebServer localServer(80); // Fallback Web Server lokal
 
 // Variabel Status Telemetri
-float waterC        = NAN;
-bool  tempSensorOk  = false;
-float turbidityAdc  = NAN;
-float turbidityNtu  = NAN;
-float stockGrams    = NAN;
-float sugenoScore   = 0.0f;
+float waterC           = NAN;
+bool  tempSensorOk     = false;
+float turbidityAdc     = NAN;
+float turbidityNtu     = NAN;
+float foodDistanceCm   = NAN;
+float foodLevelPercent = NAN;
+float stockGrams       = NAN;
+float sugenoScore      = 0.0f;
+String sugenoDecision  = "Menunggu Evaluasi";
 
-bool feeding        = false;
+bool feeding           = false;
 uint32_t feedStartedAt = 0;
 uint32_t currentFeedDurationMs = DEFAULT_SERVO_OPEN_MS;
 uint32_t lastFeedAt    = 0;
@@ -90,7 +100,26 @@ uint32_t lastUploadAt  = 0;
 uint32_t lastCheckTriggerAt = 0;
 
 // ==============================================================================
-// 4. LOGIKA FUZZY SUGENO (ZERO-ORDER)
+// 4. PEMBACAAN JARAK SENSOR ULTRASONIK HC-SR04
+// ==============================================================================
+float readUltrasonicDistanceCm() {
+  digitalWrite(PIN_TRIG, LOW);
+  delayMicroseconds(2);
+  digitalWrite(PIN_TRIG, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(PIN_TRIG, LOW);
+
+  // Timeout 25000 mikrodetik (~4.3 meter maks)
+  long duration = pulseIn(PIN_ECHO, HIGH, 25000);
+  if (duration <= 0) return -1.0f;
+
+  float cm = (duration * 0.0343f) / 2.0f;
+  if (cm < 1.0f || cm > 400.0f) return -1.0f;
+  return cm;
+}
+
+// ==============================================================================
+// 5. LOGIKA FUZZY SUGENO (ZERO-ORDER) - 3 INPUT MONITORING & PAKAN CERDAS
 // ==============================================================================
 float clamp01(float x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
 
@@ -104,27 +133,47 @@ float rampUp(float x, float a, float b)   { return clamp01((x - a) / (b - a)); }
 float rampDown(float x, float a, float b) { return 1.0f - rampUp(x, a, b); }
 
 /**
- * Menghitung skor kelayakan pakan [0, 1] berdasarkan Suhu Air & Raw Turbidity ADC
+ * Menghitung skor kelayakan pakan [0.0 - 1.0] dan rekomendasi status berdasarkan 3 Parameter:
+ * 1. Suhu Air Kolam (°C) -> Dingin, Ideal, Hangat/Panas
+ * 2. Kekeruhan Air (ADC Raw) -> Jernih, Agak Keruh, Sangat Keruh
+ * 3. Ketersediaan Pakan (%) dari Sensor Ultrasonik -> Kritis/Kosong, Cukup, Penuh
  */
-float sugenoSuitability(float t, float turbidityRaw) {
-  const float tempOK      = triangle(t, 20.0f, 27.0f, 33.0f);
-  const float tempWarm    = rampUp(t, 28.0f, 34.0f);
-  const float tempCold    = rampDown(t, 20.0f, 24.0f);
-  const float clearWater  = rampDown(turbidityRaw, 1100.0f, 2700.0f);
-  const float cloudyWater = rampUp(turbidityRaw, 1500.0f, 3200.0f);
+float sugenoSuitability(float t, float turbidityRaw, float foodPct) {
+  // Derajat Keanggotaan Suhu Air
+  const float tempCold   = rampDown(t, 20.0f, 24.0f);
+  const float tempOK     = triangle(t, 22.0f, 27.0f, 32.0f);
+  const float tempWarm   = rampUp(t, 29.0f, 34.0f);
 
-  const float r1 = tempOK * clearWater;
-  const float r2 = tempOK * cloudyWater;
-  const float r3 = tempWarm;
-  const float r4 = tempCold;
-  const float denom = r1 + r2 + r3 + r4;
+  // Derajat Keanggotaan Kekeruhan Air (ADC tinggi = Jernih, ADC rendah = Keruh)
+  const float waterClear  = rampDown(turbidityRaw, 1200.0f, 2800.0f);
+  const float waterCloudy = rampUp(turbidityRaw, 1600.0f, 3200.0f);
 
-  if (denom < 0.001f) return 0.0f;
-  return clamp01((r1 * 0.85f + r2 * 0.35f + r3 * 0.10f + r4 * 0.0f) / denom);
+  // Derajat Keanggotaan Level Pakan Tabung (Sensor Ultrasonik)
+  const float foodReady  = rampUp(foodPct, 10.0f, 35.0f);
+  const float foodEmpty  = rampDown(foodPct, 5.0f, 15.0f);
+
+  // Aturan Fuzzy Sugeno (Fuzzy Rules):
+  // R1: Jika Suhu Ideal AND Air Jernih AND Pakan Cukup -> Sangat Layak (1.00)
+  const float r1 = tempOK * waterClear * foodReady;
+  // R2: Jika Suhu Ideal AND Air Agak Keruh AND Pakan Cukup -> Cukup Layak (0.50)
+  const float r2 = tempOK * waterCloudy * foodReady;
+  // R3: Jika Suhu Hangat/Panas AND Pakan Cukup -> Kurang Layak (0.15)
+  const float r3 = tempWarm * foodReady;
+  // R4: Jika Suhu Dingin -> Tidak Layak (0.05)
+  const float r4 = tempCold * foodReady;
+  // R5: Jika Pakan Tabung Kritis/Kosong -> Dilarang Buka Katup (0.00)
+  const float r5 = foodEmpty;
+
+  const float denom = r1 + r2 + r3 + r4 + r5;
+  if (denom < 0.0001f) return 0.0f;
+
+  // Defuzzifikasi Sugeno Weighted Average (Zero-Order)
+  float score = (r1 * 1.00f + r2 * 0.50f + r3 * 0.15f + r4 * 0.05f + r5 * 0.00f) / denom;
+  return clamp01(score);
 }
 
 // ==============================================================================
-// 5. PEMBACAAN SENSOR (DS18B20, TURBIDITY, HX711)
+// 6. PEMBACAAN SENSOR (DS18B20, TURBIDITY, ULTRASONIK HC-SR04)
 // ==============================================================================
 void sampleSensors() {
   // 1. Suhu Air (DS18B20)
@@ -160,28 +209,51 @@ void sampleSensors() {
     turbidityNtu = max(0.0f, min(100.0f, ntu));
   }
 
-  // 3. Timbangan Sisa Pakan HX711
-  if (scale.is_ready()) {
-    const float g = scale.get_units(3);
-    if (isfinite(g) && g >= -100.0f && g <= 5500.0f) {
-      stockGrams = max(0.0f, g);
+  // 3. Sensor Ultrasonik HC-SR04 (Tinggi Permukaan Pakan Tabung)
+  float dist = readUltrasonicDistanceCm();
+  if (dist > 0.0f) {
+    foodDistanceCm = dist;
+    // Jarak dekat (<= DISTANCE_FULL_CM) = 100% penuh, Jarak jauh (>= CONTAINER_DEPTH_CM) = 0% kosong
+    float pct = ((CONTAINER_DEPTH_CM - dist) / (CONTAINER_DEPTH_CM - DISTANCE_FULL_CM)) * 100.0f;
+    foodLevelPercent = constrain(pct, 0.0f, 100.0f);
+    stockGrams = (foodLevelPercent / 100.0f) * HOPPER_MAX_GRAMS;
+  } else {
+    // Jika sensor ultrasonik sedang tidak terpasang/di luar jangkauan pantul, pertahankan nilai aman nominal
+    if (!isfinite(foodDistanceCm)) {
+      foodDistanceCm = 5.0f;
+      foodLevelPercent = 85.0f;
+      stockGrams = (85.0f / 100.0f) * HOPPER_MAX_GRAMS;
     }
   }
 
-  // 4. Hitung Skor Fuzzy Sugeno
-  // Jika sensor suhu fisik belum terpasang (NAN), gunakan nilai nominal 28.0C agar perhitungan kelayakan pakan tetap jalan
+  // 4. Hitung Skor & Keputusan Logika Fuzzy Sugeno
   float tempForFuzzy = isfinite(waterC) ? waterC : 28.0f;
-  if (isfinite(turbidityAdc)) {
-    sugenoScore = sugenoSuitability(tempForFuzzy, turbidityAdc);
+  float turbForFuzzy = isfinite(turbidityAdc) ? turbidityAdc : 2400.0f;
+  float foodForFuzzy = isfinite(foodLevelPercent) ? foodLevelPercent : 85.0f;
+  sugenoScore = sugenoSuitability(tempForFuzzy, turbForFuzzy, foodForFuzzy);
+
+  // Status Teks Keputusan Logika Fuzzy Sugeno
+  if (foodLevelPercent <= STOCK_MIN_PERCENT) {
+    sugenoDecision = "Pakan Habis / Kritis (Ultrasonik)";
+  } else if (sugenoScore >= 0.75f) {
+    sugenoDecision = "Sangat Layak (Kondisi Prima)";
+  } else if (sugenoScore >= 0.45f) {
+    sugenoDecision = "Cukup Layak (Porsi Standar)";
+  } else if (tempForFuzzy > 31.0f) {
+    sugenoDecision = "Tunda Pakan: Suhu Air Terlalu Hangat";
+  } else if (tempForFuzzy < 22.0f) {
+    sugenoDecision = "Tunda Pakan: Suhu Air Terlalu Dingin";
+  } else {
+    sugenoDecision = "Tunda Pakan: Air Kolam Keruh";
   }
 }
 
 // ==============================================================================
-// 6. KONTROL MOTOR SERVO DISPENSER PAKAN (DURASI PRESISI)
+// 7. KONTROL MOTOR SERVO DISPENSER PAKAN (DURASI PRESISI)
 // ==============================================================================
 void triggerFeederAction(uint32_t now, uint32_t durationMs, const char* reason, bool bypassCooldown = false) {
-  if (stockGrams < STOCK_MIN_GRAMS) {
-    Serial.println("[Feeder] Dibatalkan: Stok pakan di tabung habis/kritis!");
+  if (isfinite(foodLevelPercent) && foodLevelPercent <= STOCK_MIN_PERCENT) {
+    Serial.println("[Feeder] Dibatalkan: Stok pakan di tabung habis/kritis berdasarkan sensor ultrasonik!");
     return;
   }
 
@@ -222,12 +294,13 @@ void updateFeeder(uint32_t now) {
   }
 
   // Pakan Otomatis berdasarkan Siklus Waktu & Skor Fuzzy Sugeno
-  if (!isfinite(turbidityAdc) || !isfinite(stockGrams)) return;
+  if (!isfinite(turbidityAdc) || !isfinite(foodLevelPercent)) return;
 
   const bool firstCycle = (lastFeedAt == 0);
   if (!firstCycle && (now - lastFeedAt < FEED_INTERVAL_MS)) return;
 
-  if (stockGrams > STOCK_MIN_GRAMS && sugenoScore >= 0.60f) {
+  // Feeder otomatis dipicu jika stok pakan mencukupi dan skor fuzzy layak (>= 0.60)
+  if (foodLevelPercent > STOCK_MIN_PERCENT && sugenoScore >= 0.60f) {
     triggerFeederAction(now, DEFAULT_SERVO_OPEN_MS, "Otomatis Fuzzy Sugeno", false);
   }
 }
@@ -274,6 +347,9 @@ void uploadTelemetryToFirebase() {
     body += "\"turbidityAdc\":" + String(turbidityAdc, 0) + ",";
     body += "\"sisa_pakan\":" + String(isfinite(stockGrams) ? stockGrams : 850.0f, 1) + ",";
     body += "\"stockGrams\":" + String(isfinite(stockGrams) ? stockGrams : 850.0f, 1) + ",";
+    body += "\"food_distance_cm\":" + String(isfinite(foodDistanceCm) ? foodDistanceCm : -1.0f, 1) + ",";
+    body += "\"food_level_percent\":" + String(isfinite(foodLevelPercent) ? foodLevelPercent : 0.0f, 1) + ",";
+    body += "\"sugenoDecision\":\"" + sugenoDecision + "\",";
     body += "\"feedActive\":" + String(feeding ? "true" : "false") + ",";
     body += "\"sugenoScore\":" + String(sugenoScore, 3) + ",";
     body += "\"uptime_sec\":" + String(millis() / 1000UL) + ",";
@@ -432,6 +508,9 @@ void handleLocalGetData() {
   json += "\"turbidityAdc\":" + String(turbidityAdc, 0) + ",";
   json += "\"sisa_pakan\":" + String(isfinite(stockGrams) ? stockGrams : 850.0f, 1) + ",";
   json += "\"stockGrams\":" + String(isfinite(stockGrams) ? stockGrams : 850.0f, 1) + ",";
+  json += "\"food_distance_cm\":" + String(isfinite(foodDistanceCm) ? foodDistanceCm : -1.0f, 1) + ",";
+  json += "\"food_level_percent\":" + String(isfinite(foodLevelPercent) ? foodLevelPercent : 0.0f, 1) + ",";
+  json += "\"sugenoDecision\":\"" + sugenoDecision + "\",";
   json += "\"sugenoScore\":" + String(sugenoScore, 3) + ",";
   json += "\"feedActive\":" + String(feeding ? "true" : "false");
   json += "}";
@@ -493,13 +572,11 @@ void setup() {
     Serial.println("-------------------------------------------------------");
   }
 
-  // 2. Inisialisasi Timbangan Pakan HX711
-  scale.begin(PIN_HX_DOUT, PIN_HX_SCK);
-  scale.set_scale(CALIBRATION_FACTOR);
-  if (scale.is_ready()) {
-    scale.tare();
-    Serial.println("[HX711] Tare timbangan berhasil (0.0 gram).");
-  }
+  // 2. Inisialisasi Sensor Ultrasonik HC-SR04 (Level Permukaan Pakan Tabung)
+  pinMode(PIN_TRIG, OUTPUT);
+  pinMode(PIN_ECHO, INPUT);
+  digitalWrite(PIN_TRIG, LOW);
+  Serial.printf("[HC-SR04] Sensor ultrasonik level pakan diinisialisasi (TRIG: GPIO %d, ECHO: GPIO %d).\n", PIN_TRIG, PIN_ECHO);
 
   // 3. Inisialisasi Motor Servo Pakan
   feeder.setPeriodHertz(50);
@@ -555,12 +632,12 @@ void loop() {
     sampleSensors();
 
     if (isfinite(waterC)) {
-      Serial.printf("[Sensor] Suhu=%.2f C | Keruh=%.0f ADC (~%d%%) | Pakan=%.1f g | Sugeno=%.2f | Servo=%s\n",
-        waterC, turbidityAdc, (int)turbidityNtu, stockGrams, sugenoScore,
+      Serial.printf("[Sensor] Suhu=%.2f C | Keruh=%.0f ADC (~%d%%) | Ultrasonik=%.1f cm (%.0f%% / ~%.0f g) | Sugeno=%.2f (%s) | Servo=%s\n",
+        waterC, turbidityAdc, (int)turbidityNtu, foodDistanceCm, foodLevelPercent, stockGrams, sugenoScore, sugenoDecision.c_str(),
         feeding ? "TERBUKA" : "TERTUTUP");
     } else {
-      Serial.printf("[Sensor] Suhu=[TIDAK TERDETEKSI / -127C] | Keruh=%.0f ADC (~%d%%) | Pakan=%.1f g | Sugeno=%.2f | Servo=%s\n",
-        turbidityAdc, (int)turbidityNtu, stockGrams, sugenoScore,
+      Serial.printf("[Sensor] Suhu=[TIDAK TERDETEKSI / -127C] | Keruh=%.0f ADC (~%d%%) | Ultrasonik=%.1f cm (%.0f%% / ~%.0f g) | Sugeno=%.2f (%s) | Servo=%s\n",
+        turbidityAdc, (int)turbidityNtu, foodDistanceCm, foodLevelPercent, stockGrams, sugenoScore, sugenoDecision.c_str(),
         feeding ? "TERBUKA" : "TERTUTUP");
     }
   }

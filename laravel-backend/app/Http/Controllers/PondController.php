@@ -53,17 +53,23 @@ class PondController extends Controller
         $suhuVal      = isset($sensors['suhu']) ? (float)$sensors['suhu'] : (isset($sensors['temperatureC']) ? (float)$sensors['temperatureC'] : 28.5);
         $kekeruhanVal = isset($sensors['kekeruhan']) ? (int)$sensors['kekeruhan'] : (isset($sensors['turbidityAdc']) ? (int)$sensors['turbidityAdc'] : 18);
         $sisaPakanVal = isset($sensors['sisa_pakan']) ? (float)$sensors['sisa_pakan'] : (isset($sensors['stockGrams']) ? (float)$sensors['stockGrams'] : 850.0);
+        $foodDistVal  = isset($sensors['food_distance_cm']) ? (float)$sensors['food_distance_cm'] : null;
+        $foodLevelVal = isset($sensors['food_level_percent']) ? (float)$sensors['food_level_percent'] : null;
         $sugenoVal    = isset($sensors['sugenoScore']) ? (float)$sensors['sugenoScore'] : null;
+        $sugenoDesc   = isset($sensors['sugenoDecision']) ? (string)$sensors['sugenoDecision'] : null;
 
         return response()->json([
-            'suhu'         => $suhuVal,
-            'temperatureC' => $suhuVal,
-            'kekeruhan'    => $kekeruhanVal,
-            'turbidityAdc' => isset($sensors['turbidityAdc']) ? (float)$sensors['turbidityAdc'] : null,
-            'sisa_pakan'   => (int)round($sisaPakanVal),
-            'stockGrams'   => $sisaPakanVal,
-            'sugenoScore'  => $sugenoVal,
-            'feed_today'   => isset($sensors['feed_today']) ? (int)$sensors['feed_today'] : 120,
+            'suhu'               => $suhuVal,
+            'temperatureC'       => $suhuVal,
+            'kekeruhan'          => $kekeruhanVal,
+            'turbidityAdc'       => isset($sensors['turbidityAdc']) ? (float)$sensors['turbidityAdc'] : null,
+            'sisa_pakan'         => (int)round($sisaPakanVal),
+            'stockGrams'         => $sisaPakanVal,
+            'food_distance_cm'   => $foodDistVal,
+            'food_level_percent' => $foodLevelVal,
+            'sugenoScore'        => $sugenoVal,
+            'sugenoDecision'     => $sugenoDesc,
+            'feed_today'         => isset($sensors['feed_today']) ? (int)$sensors['feed_today'] : 120,
             'feed_target'  => isset($sensors['feed_target']) ? (int)$sensors['feed_target'] : 150,
             'control'      => [
                 'trigger_feed'   => !empty($control['trigger_feed']),
@@ -187,6 +193,18 @@ class PondController extends Controller
         }
         if ($request->has('sisa_pakan')) {
             $payload['sisa_pakan'] = (int)$request->input('sisa_pakan');
+        }
+        if ($request->has('food_distance_cm')) {
+            $payload['food_distance_cm'] = (float)$request->input('food_distance_cm');
+        }
+        if ($request->has('food_level_percent')) {
+            $payload['food_level_percent'] = (float)$request->input('food_level_percent');
+        }
+        if ($request->has('sugenoScore')) {
+            $payload['sugenoScore'] = (float)$request->input('sugenoScore');
+        }
+        if ($request->has('sugenoDecision')) {
+            $payload['sugenoDecision'] = (string)$request->input('sugenoDecision');
         }
 
         $updated = $this->firebase->update($this->firebase->getNode('sensors'), $payload);

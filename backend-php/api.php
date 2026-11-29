@@ -65,17 +65,23 @@ try {
                 : ((isset($sensors['temperatureC']) && $sensors['temperatureC'] !== null) ? floatval($sensors['temperatureC']) : null);
             $kekeruhanVal = isset($sensors['kekeruhan']) ? intval($sensors['kekeruhan']) : (isset($sensors['turbidityAdc']) ? intval($sensors['turbidityAdc']) : 18);
             $sisaPakanVal = isset($sensors['sisa_pakan']) ? floatval($sensors['sisa_pakan']) : (isset($sensors['stockGrams']) ? floatval($sensors['stockGrams']) : 850);
+            $foodDistVal  = (isset($sensors['food_distance_cm']) && $sensors['food_distance_cm'] !== null) ? floatval($sensors['food_distance_cm']) : null;
+            $foodLevelVal = (isset($sensors['food_level_percent']) && $sensors['food_level_percent'] !== null) ? floatval($sensors['food_level_percent']) : null;
             $sugenoVal    = isset($sensors['sugenoScore']) ? floatval($sensors['sugenoScore']) : null;
+            $sugenoDesc   = isset($sensors['sugenoDecision']) ? strval($sensors['sugenoDecision']) : null;
 
             $response = [
-                'suhu'         => $suhuVal,
-                'temperatureC' => $suhuVal,
-                'kekeruhan'    => $kekeruhanVal,
-                'turbidityAdc' => isset($sensors['turbidityAdc']) ? floatval($sensors['turbidityAdc']) : null,
-                'sisa_pakan'   => round($sisaPakanVal),
-                'stockGrams'   => $sisaPakanVal,
-                'sugenoScore'  => $sugenoVal,
-                'feed_today'   => isset($sensors['feed_today']) ? intval($sensors['feed_today']) : 120,
+                'suhu'               => $suhuVal,
+                'temperatureC'       => $suhuVal,
+                'kekeruhan'          => $kekeruhanVal,
+                'turbidityAdc'       => isset($sensors['turbidityAdc']) ? floatval($sensors['turbidityAdc']) : null,
+                'sisa_pakan'         => round($sisaPakanVal),
+                'stockGrams'         => $sisaPakanVal,
+                'food_distance_cm'   => $foodDistVal,
+                'food_level_percent' => $foodLevelVal,
+                'sugenoScore'        => $sugenoVal,
+                'sugenoDecision'     => $sugenoDesc,
+                'feed_today'         => isset($sensors['feed_today']) ? intval($sensors['feed_today']) : 120,
                 'feed_target'  => isset($sensors['feed_target']) ? intval($sensors['feed_target']) : 150,
                 'control'      => [
                     'trigger_feed'   => !empty($control['trigger_feed']),
@@ -202,6 +208,10 @@ try {
             $suhu      = isset($inputData['suhu']) ? floatval($inputData['suhu']) : null;
             $kekeruhan = isset($inputData['kekeruhan']) ? intval($inputData['kekeruhan']) : null;
             $sisaPakan = isset($inputData['sisa_pakan']) ? intval($inputData['sisa_pakan']) : null;
+            $distCm    = isset($inputData['food_distance_cm']) ? floatval($inputData['food_distance_cm']) : null;
+            $levelPct  = isset($inputData['food_level_percent']) ? floatval($inputData['food_level_percent']) : null;
+            $sugenoSc  = isset($inputData['sugenoScore']) ? floatval($inputData['sugenoScore']) : null;
+            $sugenoDec = isset($inputData['sugenoDecision']) ? strval($inputData['sugenoDecision']) : null;
 
             $updatePayload = [
                 'updated_at' => date('Y-m-d H:i:s')
@@ -210,6 +220,10 @@ try {
             if ($suhu !== null) $updatePayload['suhu'] = $suhu;
             if ($kekeruhan !== null) $updatePayload['kekeruhan'] = $kekeruhan;
             if ($sisaPakan !== null) $updatePayload['sisa_pakan'] = $sisaPakan;
+            if ($distCm !== null) $updatePayload['food_distance_cm'] = $distCm;
+            if ($levelPct !== null) $updatePayload['food_level_percent'] = $levelPct;
+            if ($sugenoSc !== null) $updatePayload['sugenoScore'] = $sugenoSc;
+            if ($sugenoDec !== null) $updatePayload['sugenoDecision'] = $sugenoDec;
 
             $result = $firebase->update(NODE_POND_SENSORS, $updatePayload);
 
