@@ -330,7 +330,7 @@ function dismissIntro() {
   if (introVideo) {
     try {
       introVideo.pause();
-    } catch (e) {}
+    } catch (e) { }
   }
   introSplash.classList.add('fade-out');
   setTimeout(() => {
@@ -538,9 +538,9 @@ function renderFeedMetrics() {
   feedTodayBarEl.style.width = `${percentToday}%`;
 
   // Sisa di Tabung Dispenser (Sensor Ultrasonik HC-SR04)
-  const distCm = (appState.foodDistanceCm !== undefined && appState.foodDistanceCm !== null && !isNaN(appState.foodDistanceCm)) 
+  const distCm = (appState.foodDistanceCm !== undefined && appState.foodDistanceCm !== null && !isNaN(appState.foodDistanceCm))
     ? parseFloat(appState.foodDistanceCm) : 5.0;
-  
+
   let storagePercent = appState.foodLevelPercent;
   if (storagePercent === undefined || storagePercent === null || isNaN(storagePercent)) {
     storagePercent = Math.max(0, Math.min(100, Math.round((appState.storageRemaining / appState.storageCapacity) * 100)));
@@ -562,7 +562,7 @@ function renderFeedMetrics() {
 
   if (storagePercent <= 15) {
     storageStatusEl.className = 'status-pill status-alert';
-    storageStatusEl.textContent = `Kritis (${storagePercent}%) - Segera Isi`;
+    storageStatusEl.textContent = `Kritis (${storagePercent}%) `;
     storageBarEl.style.backgroundColor = '#dc2626';
   } else if (storagePercent <= 30) {
     storageStatusEl.className = 'status-pill status-warn';
@@ -702,8 +702,8 @@ async function dispenseFeed(grams, source = 'Manual') {
           const response = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 
-              grams: grams, 
+            body: JSON.stringify({
+              grams: grams,
               source: source,
               duration_sec: durationSec,
               duration_ms: durationMs
@@ -1020,7 +1020,7 @@ async function syncSchedulesToCloud() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ schedules: appState.schedules })
-      }).catch(() => {});
+      }).catch(() => { });
     }
     if (FIREBASE_CONFIG && FIREBASE_CONFIG.databaseURL) {
       const directUrl = `${FIREBASE_CONFIG.databaseURL}/pond/schedules.json?auth=${FIREBASE_CONFIG.apiKey}`;
@@ -1028,7 +1028,7 @@ async function syncSchedulesToCloud() {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(appState.schedules)
-      }).catch(() => {});
+      }).catch(() => { });
     }
   } catch (err) {
     console.warn('Gagal sinkron jadwal ke cloud:', err);
@@ -1646,8 +1646,8 @@ function initEventListeners() {
   }
   if (btnCopyPinout) {
     btnCopyPinout.addEventListener('click', () => {
-      const pinoutText = 
-`[SKEMA PINOUT ESP32 - AMBAJAYA FISH]
+      const pinoutText =
+        `[SKEMA PINOUT ESP32 - AMBAJAYA FISH]
 - Sensor Suhu DS18B20      : GPIO 4  (D4, Pull-Up 4.7k ke 3.3V)
 - Sensor Kekeruhan Air     : GPIO 34 (ADC1 Analog)
 - Motor Servo Pakan        : GPIO 18 (PWM Signal)
@@ -1939,8 +1939,8 @@ function selectFishType(fishId) {
           turbidity_max: target.turbidityMax,
           updated_at: new Date().toISOString()
         })
-      }).catch(() => {});
-    } catch (e) {}
+      }).catch(() => { });
+    } catch (e) { }
   }
 }
 
@@ -2010,14 +2010,14 @@ function renderFishUI() {
           </div>
         </div>
         <div class="fish-card-actions">
-          ${isSelected 
-            ? '<button type="button" class="btn btn-sm btn-primary" disabled style="opacity:0.9; cursor:default;">✅ Terpilih</button>' 
-            : `<button type="button" class="btn btn-sm btn-outline btn-select-fish" data-fish-id="${fish.id}">Pilih Ikan</button>`
-          }
-          ${!['koki', 'guppy', 'ikan-mas'].includes(fish.id) 
-            ? `<button type="button" class="btn-link-subtle btn-delete-fish" data-fish-id="${fish.id}" style="color:#ef4444; font-size:0.75rem; margin-top:0.25rem;">Hapus</button>`
-            : ''
-          }
+          ${isSelected
+          ? '<button type="button" class="btn btn-sm btn-primary" disabled style="opacity:0.9; cursor:default;">✅ Terpilih</button>'
+          : `<button type="button" class="btn btn-sm btn-outline btn-select-fish" data-fish-id="${fish.id}">Pilih Ikan</button>`
+        }
+          ${!['koki', 'guppy', 'ikan-mas'].includes(fish.id)
+          ? `<button type="button" class="btn-link-subtle btn-delete-fish" data-fish-id="${fish.id}" style="color:#ef4444; font-size:0.75rem; margin-top:0.25rem;">Hapus</button>`
+          : ''
+        }
         </div>
       `;
 
@@ -2128,7 +2128,7 @@ function initThemeToggle() {
     } else if (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
       isDark = true;
     }
-  } catch (e) {}
+  } catch (e) { }
 
   applyTheme(isDark);
 
@@ -2145,12 +2145,12 @@ function applyTheme(isDark) {
     document.documentElement.classList.add('dark-theme');
     document.body.classList.add('dark-theme');
     if (themeToggleText) themeToggleText.textContent = 'Latar Putih';
-    try { localStorage.setItem('theme', 'dark'); } catch (e) {}
+    try { localStorage.setItem('theme', 'dark'); } catch (e) { }
   } else {
     document.documentElement.classList.remove('dark-theme');
     document.body.classList.remove('dark-theme');
     if (themeToggleText) themeToggleText.textContent = 'Latar Hitam';
-    try { localStorage.setItem('theme', 'light'); } catch (e) {}
+    try { localStorage.setItem('theme', 'light'); } catch (e) { }
   }
 
   // Refresh tampilan chart agar sinkron dengan tema aktif
