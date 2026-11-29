@@ -7,14 +7,14 @@ Aplikasi web pemantau kolam dan pengendali pakan ikan otomatis berbasis **HTML, 
 ## 📌 Fitur Utama
 
 1. **Pemantauan Kualitas Air Berbasis Teks (Suhu & Kekeruhan)**:
-   - Menghitung dan menampilkan suhu air (°C) serta tingkat kekeruhan (NTU) secara *real-time*.
+   - Menghitung dan menampilkan suhu air (°C) serta tingkat kekeruhan (NTU) secara _real-time_.
    - Rangkuman status teks sederhana yang langsung mudah dibaca tanpa diagram/grafik yang rumit.
    - Riwayat berkala pembacaan sensor dalam format daftar teks rapi (waktu, suhu, kekeruhan, status).
 
 2. **Perhitungan & Pengeluaran Pakan Ikan (Gram)**:
    - Tombol pengeluaran pakan cepat (**10g, 25g, 50g, 100g**) dan input gram bebas.
    - Perhitungan akumulasi gram pakan yang telah keluar hari ini terhadap target harian.
-   - Pemantau sisa gram pakan di dalam tabung/wadah penyimpanan (kapasitas 1.000 gram) beserta tombol isi ulang (*Refill*).
+   - Pemantau sisa gram pakan di dalam tabung/wadah penyimpanan (kapasitas 1.000 gram) beserta tombol isi ulang (_Refill_).
    - **Kalkulator Kebutuhan Pakan Ikan**: Menghitung dosis pakan harian berdasarkan jumlah ikan, berat rata-rata ikan, dan persentase pakan terhadap bobot tubuh.
 
 3. **Jadwal Pakan Otomatis**:
@@ -67,6 +67,7 @@ website Arduino/
 ## 📱 Cara Membuka & Mengontrol Lewat Handphone
 
 Agar web dapat dibuka dari handphone Anda:
+
 1. Pastikan **Laptop dan Handphone terhubung ke jaringan WiFi yang sama** (atau HP menyalakan Hotspot ke laptop).
 2. Di laptop, jalankan server:
    ```bash
