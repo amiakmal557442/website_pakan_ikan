@@ -71,7 +71,7 @@ const DEFAULT_STATE = {
       name: 'Ikan Koki',
       fullName: 'Ikan Mas Koki',
       latinName: 'Carassius auratus',
-      icon: '🐠',
+      icon: '',
       tempMin: 20,
       tempMax: 24,
       turbidityMax: 25,
@@ -83,7 +83,7 @@ const DEFAULT_STATE = {
       name: 'Ikan Guppy',
       fullName: 'Ikan Guppy Hias',
       latinName: 'Poecilia reticulata',
-      icon: '🐟',
+      icon: '',
       tempMin: 24,
       tempMax: 28,
       turbidityMax: 30,
@@ -95,7 +95,7 @@ const DEFAULT_STATE = {
       name: 'Ikan Mas',
       fullName: 'Ikan Mas Biasa / Kolam',
       latinName: 'Cyprinus carpio',
-      icon: '🎏',
+      icon: '',
       tempMin: 25,
       tempMax: 30,
       turbidityMax: 40,
@@ -128,6 +128,9 @@ function loadState() {
       if (!merged.waterReadings || !Array.isArray(merged.waterReadings) || merged.waterReadings.length === 0) {
         merged.waterReadings = [...DEFAULT_STATE.waterReadings];
       }
+      if (merged.mode === 'simulation') {
+        merged.mode = 'firebase';
+      }
       // Sanitasi nilai jadwal agar selalu bilangan bulat & minimal 5 gram
       if (Array.isArray(merged.schedules)) {
         merged.schedules.forEach(s => {
@@ -137,6 +140,10 @@ function loadState() {
       // Sanitasi data tipe ikan (Koki, Guppy, Ikan Mas)
       if (!Array.isArray(merged.fishTypes) || merged.fishTypes.length === 0) {
         merged.fishTypes = [...DEFAULT_STATE.fishTypes];
+      } else {
+        merged.fishTypes.forEach(f => {
+          f.icon = '';
+        });
       }
       if (!merged.selectedFishId) {
         merged.selectedFishId = DEFAULT_STATE.selectedFishId;
@@ -649,7 +656,7 @@ function updateFeedButtonCooldownUI() {
   } else {
     btnDispenseFeed.disabled = false;
     btnDispenseFeed.classList.remove('btn-cooldown');
-    btnDispenseFeed.innerHTML = `<span class="btn-icon">🚀</span> Keluarkan Pakan`;
+    btnDispenseFeed.innerHTML = 'Keluarkan Pakan';
 
     if (feedCooldownBox) {
       feedCooldownBox.style.display = 'none';
@@ -1475,20 +1482,19 @@ function startSensorMonitoring() {
 }
 
 function updateConnectionBadge(isOnline = true, timeNote = null) {
-  if (appState.mode === 'simulation') {
-    connectionBadgeEl.innerHTML = `<span class="status-dot online"></span> <span>Mode Simulasi (Demo)</span>`;
-  } else if (appState.mode === 'firebase') {
+  if (appState.mode === 'hardware') {
+    if (isOnline) {
+      connectionBadgeEl.innerHTML = `<span class="status-dot online"></span> <span>ESP32 Terhubung</span>`;
+    } else {
+      connectionBadgeEl.innerHTML = `<span class="status-dot offline"></span> <span>Arduino Tidak Terjangkau</span>`;
+    }
+  } else {
+    // Mode Firebase (Cloud Realtime)
     if (isOnline) {
       const extra = timeNote ? ` (${timeNote})` : ' (Aktif)';
       connectionBadgeEl.innerHTML = `<span class="status-dot online"></span> <span>Firebase Live${extra}</span>`;
     } else {
       connectionBadgeEl.innerHTML = `<span class="status-dot offline"></span> <span>Firebase Offline</span>`;
-    }
-  } else {
-    if (isOnline) {
-      connectionBadgeEl.innerHTML = `<span class="status-dot online"></span> <span>ESP32 Terhubung</span>`;
-    } else {
-      connectionBadgeEl.innerHTML = `<span class="status-dot offline"></span> <span>Arduino Tidak Terjangkau</span>`;
     }
   }
 }
@@ -1606,10 +1612,12 @@ function initEventListeners() {
   btnCancelSettings.addEventListener('click', closeSettingsModal);
   btnSaveSettings.addEventListener('click', saveSettingsModal);
 
-  modeSimRadio.addEventListener('change', () => {
-    hardwareSettingsFields.style.display = 'none';
-    if (firebaseSettingsFields) firebaseSettingsFields.style.display = 'none';
-  });
+  if (modeSimRadio) {
+    modeSimRadio.addEventListener('change', () => {
+      hardwareSettingsFields.style.display = 'none';
+      if (firebaseSettingsFields) firebaseSettingsFields.style.display = 'none';
+    });
+  }
 
   if (modeFbRadio) {
     modeFbRadio.addEventListener('change', () => {
@@ -1732,18 +1740,15 @@ function initEventListeners() {
 // 13. PENGATURAN KONEKSI ARDUINO & FIREBASE
 // ========================================================
 function openSettingsModal() {
-  if (appState.mode === 'firebase') {
-    if (modeFbRadio) modeFbRadio.checked = true;
-    if (firebaseSettingsFields) firebaseSettingsFields.style.display = 'block';
-    hardwareSettingsFields.style.display = 'none';
-  } else if (appState.mode === 'hardware') {
-    modeHwRadio.checked = true;
+  if (appState.mode === 'hardware') {
+    if (modeHwRadio) modeHwRadio.checked = true;
     hardwareSettingsFields.style.display = 'block';
     if (firebaseSettingsFields) firebaseSettingsFields.style.display = 'none';
   } else {
-    modeSimRadio.checked = true;
+    // Mode Firebase (Realtime Cloud)
+    if (modeFbRadio) modeFbRadio.checked = true;
+    if (firebaseSettingsFields) firebaseSettingsFields.style.display = 'block';
     hardwareSettingsFields.style.display = 'none';
-    if (firebaseSettingsFields) firebaseSettingsFields.style.display = 'none';
   }
 
   if (firebaseApiUrlInput) firebaseApiUrlInput.value = appState.firebaseApiUrl || 'backend-php/api.php';
@@ -1763,12 +1768,10 @@ function closeSettingsModal() {
 }
 
 function saveSettingsModal() {
-  if (modeFbRadio && modeFbRadio.checked) {
-    appState.mode = 'firebase';
-  } else if (modeHwRadio && modeHwRadio.checked) {
+  if (modeHwRadio && modeHwRadio.checked) {
     appState.mode = 'hardware';
   } else {
-    appState.mode = 'simulation';
+    appState.mode = 'firebase';
   }
 
   if (firebaseApiUrlInput) {
@@ -1787,8 +1790,7 @@ function saveSettingsModal() {
   updateConnectionBadge();
   startSensorMonitoring();
 
-  let modeLabel = 'Mode Simulasi';
-  if (appState.mode === 'firebase') modeLabel = 'Firebase Cloud (PHP / Laravel Backend)';
+  let modeLabel = 'Firebase Cloud (Realtime)';
   if (appState.mode === 'hardware') modeLabel = 'Hardware ESP32 WiFi Langsung';
 
   alert(`Pengaturan berhasil disimpan! Mode aktif: ${modeLabel}`);
@@ -1949,7 +1951,7 @@ function renderFishUI() {
 
   // Update Teks di Banner Atas
   if (activeFishPillText) {
-    activeFishPillText.textContent = `${active.icon} ${active.name}`;
+    activeFishPillText.textContent = active.name;
   }
 
   // Update Label Rentang Skala Suhu di Kartu Suhu Air
@@ -1965,7 +1967,7 @@ function renderFishUI() {
       btn.type = 'button';
       btn.className = `fish-pill-btn ${fish.id === active.id ? 'active' : ''}`;
       btn.dataset.fishId = fish.id;
-      btn.innerHTML = `<span>${fish.icon}</span> <span>${fish.name}</span>`;
+      btn.innerHTML = `<span>${fish.name}</span>`;
       btn.addEventListener('click', () => {
         selectFishType(fish.id);
       });
@@ -1976,7 +1978,7 @@ function renderFishUI() {
     const addBtn = document.createElement('button');
     addBtn.type = 'button';
     addBtn.className = 'fish-pill-btn fish-pill-btn-add';
-    addBtn.innerHTML = `<span>➕</span> <span>Tambah Tipe Ikan</span>`;
+    addBtn.innerHTML = `<span>+ Tambah Tipe Ikan</span>`;
     addBtn.addEventListener('click', () => {
       openFishModal();
       if (addFishFormBox) addFishFormBox.style.display = 'block';
@@ -1994,7 +1996,6 @@ function renderFishUI() {
       card.className = `fish-card-item ${isSelected ? 'active' : ''}`;
       card.innerHTML = `
         <div class="fish-card-left">
-          <div class="fish-card-icon">${fish.icon}</div>
           <div class="fish-card-details">
             <h4>
               ${fish.name}
@@ -2071,7 +2072,6 @@ function saveNewFishType() {
   const tempMin = parseFloat(newFishTempMin.value);
   const tempMax = parseFloat(newFishTempMax.value);
   const turbMax = parseFloat(newFishTurbMax.value);
-  const icon = (newFishIcon && newFishIcon.value) || '🐠';
   const feedDesc = (newFishFeedDesc && newFishFeedDesc.value.trim()) || 'Porsi pakan standar harian';
   const desc = (newFishNotes && newFishNotes.value.trim()) || `Tipe ikan budidaya baru yang ditambahkan ke sistem.`;
 
@@ -2091,7 +2091,7 @@ function saveNewFishType() {
     id: newId,
     name: name,
     latinName: '',
-    icon: icon,
+    icon: '',
     tempMin: tempMin,
     tempMax: tempMax,
     turbidityMax: isNaN(turbMax) ? 30 : turbMax,

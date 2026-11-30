@@ -108,15 +108,15 @@
         </div>
         <div class="quick-pill" id="quickPillFish" style="cursor: pointer;" title="Klik untuk mengelola tipe ikan">
           <span class="pill-label">Tipe Ikan:</span>
-          <span class="pill-value" id="activeFishPillText">🐠 Ikan Koki</span>
+          <span class="pill-value" id="activeFishPillText">Ikan Koki</span>
         </div>
       </div>
     </section>
 
-    <!-- Banner Seleksi & Kontrol Tipe Ikan (Tampilan Ringkas: Hanya Tombol) -->
+    <!-- Banner Seleksi & Kontrol Tipe Ikan (Tampilan Ringkas & Rapi) -->
     <section class="overview-banner fish-selector-banner">
       <div class="fish-quick-buttons-row">
-        <span class="fish-quick-label">🏷️ Pilih Tipe Ikan:</span>
+        <span class="fish-quick-label">Pilih Tipe Ikan:</span>
         <div class="fish-pill-buttons" id="fishPillButtonsContainer">
           <!-- Tombol Koki, Guppy, Ikan Mas, dan + Tambah Tipe Ikan di-render via JavaScript -->
         </div>
@@ -271,7 +271,7 @@
             </div>
 
             <button class="btn btn-primary btn-block btn-feed" id="btnDispenseFeed">
-              <span class="btn-icon">🚀</span> Keluarkan Pakan
+              Keluarkan Pakan
             </button>
 
             <!-- Box Indikator Jeda Pakan 5 Jam -->
@@ -341,8 +341,8 @@
               <p class="card-subhead">Visualisasi perbandingan konsumsi pakan, target harian &amp; distribusi per sesi</p>
             </div>
             <div class="chart-tab-group">
-              <button type="button" class="chart-tab-btn active" id="tabFeedBarChart" title="Tampilan Diagram Batang">📊 Batang</button>
-              <button type="button" class="chart-tab-btn" id="tabFeedDonutChart" title="Tampilan Diagram Donut">🍩 Donut</button>
+              <button type="button" class="chart-tab-btn active" id="tabFeedBarChart" title="Tampilan Diagram Batang">Batang</button>
+              <button type="button" class="chart-tab-btn" id="tabFeedDonutChart" title="Tampilan Diagram Donut">Donut</button>
             </div>
           </div>
           <div class="card-body">
@@ -479,7 +479,7 @@
                   </div>
                 </div>
                 <div class="key-point-item">
-                  <span class="point-icon">🧠</span>
+                  <span class="point-icon">⚙️</span>
                   <div>
                     <span class="point-label">Keputusan Logika Fuzzy Sugeno</span>
                     <span class="point-text" id="waterFuzzySummaryText"><strong>Sangat Layak (Skor 0.88)</strong> — Suhu Ideal, Air Jernih & Pakan Cukup</span>
@@ -518,8 +518,7 @@
       </div>
       <div class="modal-body">
         <p class="modal-text">
-          Website ini dapat berjalan mandiri (Mode Simulasi) atau dihubungkan langsung ke mikrokontroler seperti
-          <strong>Arduino dengan WiFi ESP8266, ESP32, atau Webhook</strong>.
+          Website terhubung secara real-time ke mikrokontroler ESP32 menggunakan koneksi <strong>Firebase Cloud Realtime Database</strong> atau <strong>IP WiFi Lokal</strong>.
         </p>
 
         <div class="form-group">
@@ -528,10 +527,6 @@
             <label class="radio-label">
               <input type="radio" name="connMode" value="firebase" checked id="modeFb">
               <span>Mode Firebase Cloud (ESP32 &amp; Database Real-time)</span>
-            </label>
-            <label class="radio-label">
-              <input type="radio" name="connMode" value="simulation" id="modeSim">
-              <span>Mode Simulasi (Coba tampilan tanpa alat)</span>
             </label>
             <label class="radio-label">
               <input type="radio" name="connMode" value="hardware" id="modeHw">
@@ -626,7 +621,7 @@
         <!-- Ringkasan Sistem -->
         <div class="iot-guide-intro">
           <p>
-            🐟 <strong>Sistem Otomasi Pakan &amp; Monitoring Kolam (Ambajaya Fish)</strong> menggunakan mikrokontroler
+            <strong>Sistem Otomasi Pakan &amp; Monitoring Kolam (Ambajaya Fish)</strong> menggunakan mikrokontroler
             <strong>ESP32</strong> yang terhubung ke sensor kualitas air kolam dan motor servo dispenser pakan.
             Perangkat berkomunikasi secara <em>real-time</em> dengan dashboard ini menggunakan <strong>Firebase Cloud
               Database</strong> atau <strong>Koneksi Langsung WiFi Lokal</strong>.
@@ -856,7 +851,7 @@
   <div class="modal-backdrop" id="fishTypeModal" style="display: none;">
     <div class="modal-dialog modal-dialog-lg">
       <div class="modal-header">
-        <h3>🐟 Pilih &amp; Kelola Tipe Ikan</h3>
+        <h3>Pilih &amp; Kelola Tipe Ikan</h3>
         <button class="modal-close" id="btnCloseFishModal">&times;</button>
       </div>
       <div class="modal-body">
@@ -865,7 +860,7 @@
         </p>
 
         <!-- Daftar Tipe Ikan Tersedia (Koki, Guppy, Ikan Mas, dll) -->
-        <h4 class="iot-section-title">🏷️ Daftar Tipe Ikan Tersedia</h4>
+        <h4 class="iot-section-title">Daftar Tipe Ikan Tersedia</h4>
         <div class="fish-cards-grid" id="fishCardsList">
           <!-- Di-render secara dinamis oleh JavaScript -->
         </div>
@@ -873,7 +868,7 @@
         <!-- Bagian Tambah Tipe Ikan Baru -->
         <div class="add-fish-section">
           <div class="add-fish-header">
-            <h4 class="iot-section-title" style="margin: 0; border-bottom: none;">➕ Tambah Tipe Ikan Baru</h4>
+            <h4 class="iot-section-title" style="margin: 0; border-bottom: none;">Tambah Tipe Ikan Baru</h4>
             <button type="button" class="btn btn-sm btn-outline" id="btnToggleAddFishForm">+ Buka Form</button>
           </div>
 
@@ -892,21 +887,9 @@
                 <input type="number" id="newFishTempMax" value="28" min="15" max="35">
               </div>
             </div>
-            <div class="form-row-2">
-              <div class="form-group">
-                <label for="newFishTurbMax">Batas Kekeruhan Maksimal (%):</label>
-                <input type="number" id="newFishTurbMax" value="30" min="5" max="90">
-              </div>
-              <div class="form-group">
-                <label for="newFishIcon">Pilihan Ikon Emoji:</label>
-                <select id="newFishIcon">
-                  <option value="🐟">🐟 Ikan Biru</option>
-                  <option value="🐠" selected>🐠 Ikan Hias Tropis</option>
-                  <option value="🎏">🎏 Ikan Mas / Koi</option>
-                  <option value="🐡">🐡 Ikan Buntal</option>
-                  <option value="🦐">🦐 Udang Hias</option>
-                </select>
-              </div>
+            <div class="form-group">
+              <label for="newFishTurbMax">Batas Kekeruhan Maksimal (%):</label>
+              <input type="number" id="newFishTurbMax" value="30" min="5" max="90">
             </div>
             <div class="form-group">
               <label for="newFishFeedDesc">Karakteristik &amp; Porsi Pakan:</label>
@@ -917,7 +900,7 @@
               <textarea id="newFishNotes" rows="2" placeholder="Keterangan singkat kebutuhan air atau habitat ikan..."></textarea>
             </div>
             <button type="button" class="btn btn-primary btn-block" id="btnSaveNewFish">
-              💾 Simpan Tipe Ikan Baru
+              Simpan Tipe Ikan Baru
             </button>
           </div>
         </div>
