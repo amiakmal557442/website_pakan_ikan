@@ -545,22 +545,29 @@ function renderFeedMetrics() {
   feedTodayBarEl.style.width = `${percentToday}%`;
 
   // Sisa di Tabung Dispenser (Sensor Ultrasonik HC-SR04)
+  // Kalibrasi tabung: 4 cm = 100% penuh (~850g), 25 cm = 0% kosong
   const distCm = (appState.foodDistanceCm !== undefined && appState.foodDistanceCm !== null && !isNaN(appState.foodDistanceCm)) 
     ? parseFloat(appState.foodDistanceCm) : 5.0;
   
-  let storagePercent = appState.foodLevelPercent;
-  if (storagePercent === undefined || storagePercent === null || isNaN(storagePercent)) {
-    storagePercent = Math.max(0, Math.min(100, Math.round((appState.storageRemaining / appState.storageCapacity) * 100)));
+  let storagePercent;
+  if (appState.foodLevelPercent !== undefined && appState.foodLevelPercent !== null && !isNaN(appState.foodLevelPercent)) {
+    storagePercent = Math.max(0, Math.min(100, Math.round(appState.foodLevelPercent)));
   } else {
-    storagePercent = Math.max(0, Math.min(100, Math.round(storagePercent)));
+    // Formula otomatis dari jarak pantul sensor jika persen belum ada: 4 cm -> 100%, 25 cm -> 0%
+    const calculatedPct = ((25.0 - distCm) / (25.0 - 4.0)) * 100;
+    storagePercent = Math.max(0, Math.min(100, Math.round(calculatedPct)));
   }
+
+  // Estimasi gram otomatis langsung disinkronkan ke storageRemaining dari sensor ultrasonik
+  const estGrams = Math.round((storagePercent / 100) * (appState.storageCapacity || 850));
+  appState.storageRemaining = estGrams;
+  appState.foodLevelPercent = storagePercent;
 
   // Tampilkan angka persentase utama & jarak cm
   storageGramsEl.textContent = storagePercent;
   if (storageUnitEl) storageUnitEl.textContent = '%';
   if (storageDistanceBadge) storageDistanceBadge.textContent = `(${distCm.toFixed(1)} cm)`;
 
-  const estGrams = Math.round((storagePercent / 100) * (appState.storageCapacity || 850));
   if (storageSensorInfo) {
     storageSensorInfo.textContent = `${distCm.toFixed(1)} cm (~${estGrams} gr)`;
   }
@@ -569,7 +576,7 @@ function renderFeedMetrics() {
 
   if (storagePercent <= 15) {
     storageStatusEl.className = 'status-pill status-alert';
-    storageStatusEl.textContent = `Kritis (${storagePercent}%) - Segera Isi`;
+    storageStatusEl.textContent = distCm > 25.0 ? `Tabung Kosong (${storagePercent}%)` : `Kritis (${storagePercent}%) - Segera Isi`;
     storageBarEl.style.backgroundColor = '#dc2626';
   } else if (storagePercent <= 30) {
     storageStatusEl.className = 'status-pill status-warn';
@@ -676,8 +683,8 @@ async function dispenseFeed(grams, source = 'Manual') {
   }
 
   if (appState.storageRemaining < grams) {
-    alert(`Pakan di tabung tidak mencukupi! Sisa hanya ${appState.storageRemaining} gram, sedangkan permintaan ${grams} gram. Harap isi ulang tabung pakan.`);
-    return false;
+    const allowTest = confirm(`Sensor ultrasonik mendeteksi level pakan tabung kritis/kosong (Tersisa: ~${appState.storageRemaining} gram / ${appState.foodLevelPercent}%).\n\nApakah Anda ingin tetap membuka servo dispenser untuk pengujian alat?`);
+    if (!allowTest) return false;
   }
 
   const durationSec = grams >= 5 ? grams / 10 : grams;
@@ -1533,22 +1540,12 @@ function initEventListeners() {
     });
   }
 
-  // Tombol Isi Ulang Tabung Pakan
-  btnRefill.addEventListener('click', () => {
-    const tambah = prompt('Masukkan jumlah pakan yang diisi ke tabung (Gram):', '500');
-    if (tambah !== null) {
-      const g = parseInt(tambah);
-      if (!isNaN(g) && g > 0) {
-        appState.storageRemaining = Math.min(appState.storageCapacity, appState.storageRemaining + g);
-        appState.foodLevelPercent = Math.min(100, Math.max(0, Math.round((appState.storageRemaining / appState.storageCapacity) * 100)));
-        appState.foodDistanceCm = Math.max(4.0, 25.0 - (appState.foodLevelPercent / 100.0) * (25.0 - 4.0));
-        saveState();
-        renderFeedMetrics();
-        renderWaterTextSummary();
-        alert(`Berhasil mengisi tabung pakan! Level pakan ultrasonik: ${appState.foodLevelPercent}% (${appState.foodDistanceCm.toFixed(1)} cm / ~${appState.storageRemaining} gram).`);
-      }
-    }
-  });
+  // Tombol Isi Ulang Tabung Pakan (Opsional jika tombol tersedia)
+  if (btnRefill) {
+    btnRefill.addEventListener('click', () => {
+      alert(`Level pakan tabung terhitung secara otomatis via Sensor Ultrasonik HC-SR04: ${appState.foodLevelPercent}% (${appState.foodDistanceCm} cm / ~${appState.storageRemaining} gram). Tidak memerlukan input manual.`);
+    });
+  }
 
   // Toggle Box Tambah Jadwal
   btnToggleAddSchedule.addEventListener('click', () => {

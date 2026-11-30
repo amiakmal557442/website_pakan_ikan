@@ -557,9 +557,22 @@ body {
 .progress-info {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   font-size: 0.75rem;
   color: var(--text-muted);
   margin-bottom: 0.4rem;
+}
+
+.sensor-auto-badge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #0284c7;
+  background-color: #e0f2fe;
+  border: 1px solid #bae6fd;
+  padding: 0.1rem 0.45rem;
+  border-radius: 9999px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
 }
 
 .range-bar-container {
@@ -1345,6 +1358,22 @@ input:checked + .slider:before {
   padding: 0.35rem 0.65rem;
   font-size: 0.8rem;
   border-radius: var(--radius-sm);
+}
+
+.btn-icon-only {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  font-size: 1.15rem;
+  line-height: 1;
+  flex-shrink: 0;
+  cursor: pointer;
 }
 
 .btn-block {
@@ -2697,6 +2726,12 @@ body.dark-theme .app-footer {
 
 body.dark-theme .footer-sub {
   color: #64748b;
+}
+
+body.dark-theme .sensor-auto-badge {
+  color: #38bdf8;
+  background-color: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.25);
 }
 
 body.dark-theme .btn-outline {
