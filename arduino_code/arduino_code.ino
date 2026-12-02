@@ -43,8 +43,8 @@ constexpr uint8_t PIN_SERVO     = 18;  // Motor Servo Dispenser Pakan
 // >>> [2] KREDENSIAL FIREBASE RESMI ANDA TELAH DITERAPKAN DI SINI <<<
 // ==============================================================================
 // Ganti dengan SSID dan Password WiFi Anda
-const char *WIFI_SSID     = "Tusk";
-const char *WIFI_PASSWORD = "Kaine234";
+const char *WIFI_SSID     = "01_4G";
+const char *WIFI_PASSWORD = "1sampai9";
 
 // URL Firebase Realtime Database Anda (Penuh dengan https://, tanpa garis miring di akhir)
 const char *FIREBASE_URL  = "https://connect-esp32-to-database-default-rtdb.asia-southeast1.firebasedatabase.app"; 
@@ -68,6 +68,12 @@ constexpr float DISTANCE_FULL_CM    = 4.0f;
 constexpr float HOPPER_MAX_GRAMS    = 850.0f;
 // Batas minimum persentase pakan di tabung (di bawah ini dianggap kritis/habis)
 constexpr float STOCK_MIN_PERCENT   = 8.0f;
+
+// Kalibrasi Sensor Kekeruhan (Turbidity ADC 12-bit ESP32: 0 - 4095)
+// Sesuaikan TURBIDITY_ADC_CLEAR dengan nilai ADC saat probe di udara kering / air jernih
+constexpr float TURBIDITY_ADC_CLEAR = 2950.0f; // 0% keruh (udara bersih / air jernih)
+constexpr float TURBIDITY_ADC_MID   = 2100.0f; // 50% keruh (mulai keruh)
+constexpr float TURBIDITY_ADC_DIRTY = 900.0f;  // 100% keruh (sangat keruh/pekat)
 
 constexpr uint32_t FEED_INTERVAL_MS = 5UL * 60UL * 60UL * 1000UL; // Interval jeda pakan manual (5 jam)
 constexpr uint32_t DEFAULT_SERVO_OPEN_MS = 2500; // Durasi default pakan jika tidak ditentukan (2.5 detik)
@@ -201,21 +207,29 @@ void sampleSensors() {
     tempSensorOk = false;
   }
 
-  // 2. Kekeruhan Air (ADC1 & Estimasi % Kekeruhan)
-  const int adc = analogRead(PIN_TURBIDITY);
-  if (adc >= 0 && adc <= 4095) {
-    turbidityAdc = static_cast<float>(adc);
+  // 2. Kekeruhan Air (ADC1 rata-rata 16 sampel & Estimasi % Kekeruhan)
+  long adcSum = 0;
+  constexpr int TURB_SAMPLES = 16;
+  for (int i = 0; i < TURB_SAMPLES; i++) {
+    adcSum += analogRead(PIN_TURBIDITY);
+    delayMicroseconds(200);
+  }
+  const float adcAvg = static_cast<float>(adcSum) / TURB_SAMPLES;
+  if (adcAvg >= 0.0f && adcAvg <= 4095.0f) {
+    turbidityAdc = adcAvg;
 
-    // Konversi ADC ke Persentase Kekeruhan (0 - 100%) yang realistis untuk sensor kekeruhan analog di ESP32:
-    // Tegangan/ADC tinggi = Jernih (0% keruh)
-    // Tegangan/ADC rendah = Keruh (100% keruh)
+    // Konversi ADC ke Persentase Kekeruhan (0 - 100%):
+    // ADC >= TURBIDITY_ADC_CLEAR = Jernih / Udara (0% keruh)
+    // ADC <= TURBIDITY_ADC_DIRTY = Sangat Keruh (100% keruh)
     float ntu = 0.0f;
-    if (turbidityAdc >= 3200.0f) {
-      ntu = (3800.0f - turbidityAdc) / (3800.0f - 3200.0f) * 20.0f;
-    } else if (turbidityAdc >= 2000.0f) {
-      ntu = 20.0f + (3200.0f - turbidityAdc) / (3200.0f - 2000.0f) * 30.0f;
+    if (turbidityAdc >= TURBIDITY_ADC_CLEAR) {
+      ntu = 0.0f;
+    } else if (turbidityAdc >= TURBIDITY_ADC_MID) {
+      ntu = (TURBIDITY_ADC_CLEAR - turbidityAdc) / (TURBIDITY_ADC_CLEAR - TURBIDITY_ADC_MID) * 50.0f;
+    } else if (turbidityAdc >= TURBIDITY_ADC_DIRTY) {
+      ntu = 50.0f + (TURBIDITY_ADC_MID - turbidityAdc) / (TURBIDITY_ADC_MID - TURBIDITY_ADC_DIRTY) * 50.0f;
     } else {
-      ntu = 50.0f + (2000.0f - turbidityAdc) / (2000.0f - 800.0f) * 50.0f;
+      ntu = 100.0f;
     }
     turbidityNtu = max(0.0f, min(100.0f, ntu));
   }
