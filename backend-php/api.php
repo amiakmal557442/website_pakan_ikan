@@ -70,6 +70,12 @@ try {
             $sugenoVal    = isset($sensors['sugenoScore']) ? floatval($sensors['sugenoScore']) : null;
             $sugenoDesc   = isset($sensors['sugenoDecision']) ? strval($sensors['sugenoDecision']) : null;
 
+            $todayDate    = date('Y-m-d');
+            $feedDate     = isset($sensors['feed_date']) ? $sensors['feed_date'] : '';
+            $isSameDay    = ($feedDate === $todayDate);
+            $feedTodayVal = ($isSameDay && isset($sensors['feed_today'])) ? intval($sensors['feed_today']) : 0;
+            $feedCountVal = ($isSameDay && isset($sensors['feed_count_today'])) ? intval($sensors['feed_count_today']) : 0;
+
             $response = [
                 'suhu'               => $suhuVal,
                 'temperatureC'       => $suhuVal,
@@ -81,8 +87,10 @@ try {
                 'food_level_percent' => $foodLevelVal,
                 'sugenoScore'        => $sugenoVal,
                 'sugenoDecision'     => $sugenoDesc,
-                'feed_today'         => isset($sensors['feed_today']) ? intval($sensors['feed_today']) : 120,
-                'feed_target'  => isset($sensors['feed_target']) ? intval($sensors['feed_target']) : 150,
+                'feed_today'         => $feedTodayVal,
+                'feed_count_today'   => $feedCountVal,
+                'feed_date'          => $todayDate,
+                'feed_target'        => isset($sensors['feed_target']) ? intval($sensors['feed_target']) : 75,
                 'control'      => [
                     'trigger_feed'   => !empty($control['trigger_feed']),
                     'dispense_gram'  => isset($control['dispense_gram']) ? intval($control['dispense_gram']) : 0,
@@ -140,8 +148,12 @@ try {
             $sensorsRes = $firebase->get(NODE_POND_SENSORS);
             $currentSensors = ($sensorsRes['success'] && is_array($sensorsRes['data'])) ? $sensorsRes['data'] : [];
 
+            $todayDate  = date('Y-m-d');
+            $feedDate   = isset($currentSensors['feed_date']) ? $currentSensors['feed_date'] : '';
+            $isSameDay  = ($feedDate === $todayDate);
             $sisaPakan  = isset($currentSensors['sisa_pakan']) ? intval($currentSensors['sisa_pakan']) : 850;
-            $feedToday  = isset($currentSensors['feed_today']) ? intval($currentSensors['feed_today']) : 120;
+            $feedToday  = ($isSameDay && isset($currentSensors['feed_today'])) ? intval($currentSensors['feed_today']) : 0;
+            $feedCount  = ($isSameDay && isset($currentSensors['feed_count_today'])) ? intval($currentSensors['feed_count_today']) : 0;
 
             if ($sisaPakan < $grams) {
                 http_response_code(400);
@@ -154,6 +166,7 @@ try {
 
             $newSisaPakan = max(0, $sisaPakan - $grams);
             $newFeedToday = $feedToday + $grams;
+            $newFeedCount = $feedCount + 1;
             $currentTime  = date('H:i:s');
             $currentDate  = date('Y-m-d H:i:s');
             $nowMs        = round(microtime(true) * 1000);
@@ -173,9 +186,11 @@ try {
 
             // 2. Update stok pakan di Firebase
             $firebase->update(NODE_POND_SENSORS, [
-                'sisa_pakan' => $newSisaPakan,
-                'feed_today' => $newFeedToday,
-                'updated_at' => $currentDate
+                'sisa_pakan'       => $newSisaPakan,
+                'feed_today'       => $newFeedToday,
+                'feed_count_today' => $newFeedCount,
+                'feed_date'        => $todayDate,
+                'updated_at'       => $currentDate
             ]);
 
             // 3. Catat riwayat pemberian pakan
