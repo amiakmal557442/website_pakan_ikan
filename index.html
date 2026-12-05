@@ -137,21 +137,7 @@
           </span>
           <span class="drawer-nav-text">
             <strong>Dashboard</strong>
-            <small>Status sensor &amp; pakan manual</small>
-          </span>
-        </button>
-
-        <button type="button" class="drawer-nav-item" data-nav-view="schedules">
-          <span class="drawer-nav-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="9"></circle>
-              <polyline points="12 7 12 12 15.5 14"></polyline>
-            </svg>
-          </span>
-          <span class="drawer-nav-text">
-            <strong>Jadwal Pakan</strong>
-            <small>Atur jadwal pakan otomatis</small>
+            <small>Status, pakan manual, jadwal &amp; diagram</small>
           </span>
         </button>
 
@@ -168,21 +154,6 @@
           <span class="drawer-nav-text">
             <strong>Laporan Air &amp; Fuzzy</strong>
             <small>Analisis air &amp; riwayat sensor</small>
-          </span>
-        </button>
-
-        <button type="button" class="drawer-nav-item" data-nav-view="feed-chart">
-          <span class="drawer-nav-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="18" y1="20" x2="18" y2="10"></line>
-              <line x1="12" y1="20" x2="12" y2="4"></line>
-              <line x1="6" y1="20" x2="6" y2="14"></line>
-            </svg>
-          </span>
-          <span class="drawer-nav-text">
-            <strong>Diagram Pakan</strong>
-            <small>Perbandingan &amp; target harian</small>
           </span>
         </button>
 
@@ -369,123 +340,96 @@
 
     </section>
 
-      <!-- Panel Keluarkan Pakan Manual (Tampil Rapi di Dashboard) -->
-      <div class="dashboard-manual-wrap">
-        <section class="card panel-card">
-          <div class="card-header">
-            <h3>Keluarkan Pakan Manual</h3>
-            <span class="badge">Dispenser Servo</span>
-          </div>
-          <div class="card-body">
-            <p class="section-desc">Pilih durasi pergerakan aktuator servo untuk mengeluarkan pakan langsung ke kolam</p>
+      <!-- Baris Utama 2 Kolom di Dashboard: Kiri (Pakan Manual + Jadwal Otomatis) | Kanan (Diagram Pakan) -->
+      <div class="content-columns">
 
-            <div class="feed-options-grid">
-              <button class="feed-preset-btn" data-grams="10">1 detik</button>
-              <button class="feed-preset-btn active" data-grams="25">2,5 detik</button>
-              <button class="feed-preset-btn" data-grams="50">5 detik</button>
-              <button class="feed-preset-btn" data-grams="100">10 detik</button>
+        <!-- Kolom Kiri: Pakan Manual & Jadwal Otomatis -->
+        <div class="column-left">
+
+          <!-- Panel Keluarkan Pakan Manual -->
+          <section class="card panel-card">
+            <div class="card-header">
+              <h3>Keluarkan Pakan Manual</h3>
+              <span class="badge">Dispenser Servo</span>
             </div>
+            <div class="card-body">
+              <p class="section-desc">Pilih durasi pergerakan aktuator servo untuk mengeluarkan pakan langsung ke kolam</p>
 
-            <button class="btn btn-primary btn-block btn-feed" id="btnDispenseFeed">
-              Keluarkan Pakan
-            </button>
+              <div class="feed-options-grid">
+                <button class="feed-preset-btn" data-grams="10">1 detik</button>
+                <button class="feed-preset-btn active" data-grams="25">2,5 detik</button>
+                <button class="feed-preset-btn" data-grams="50">5 detik</button>
+                <button class="feed-preset-btn" data-grams="100">10 detik</button>
+              </div>
 
-            <!-- Box Indikator Jeda Pakan 5 Jam -->
-            <div class="feed-cooldown-box" id="feedCooldownBox" style="display: none;">
-              <div class="cooldown-header">
-                <span class="cooldown-icon">⏳</span>
-                <strong>Jeda Pakan 5 Jam Sedang Aktif</strong>
+              <button class="btn btn-primary btn-block btn-feed" id="btnDispenseFeed">
+                Keluarkan Pakan
+              </button>
+
+              <!-- Box Indikator Jeda Pakan 5 Jam -->
+              <div class="feed-cooldown-box" id="feedCooldownBox" style="display: none;">
+                <div class="cooldown-header">
+                  <span class="cooldown-icon">⏳</span>
+                  <strong>Jeda Pakan 5 Jam Sedang Aktif</strong>
+                </div>
+                <p class="cooldown-desc">
+                  Pakan terakhir diberikan pada pukul <b id="cooldownLastTime">--:--</b>. Tombol pakan dikunci selama 5
+                  jam untuk mencegah overfeeding dan menjaga kualitas air.
+                </p>
+                <div class="cooldown-badge">
+                  Sisa Waktu Jeda: <strong id="cooldownTimerBadge">05j 00m 00d</strong>
+                </div>
+                <div class="cooldown-actions">
+                  <button type="button" class="btn-link-subtle" id="btnResetCooldown"
+                    title="Reset jeda 5 jam untuk keperluan pengujian / demo">
+                    ↺ Reset Jeda (Khusus Uji Coba)
+                  </button>
+                </div>
               </div>
-              <p class="cooldown-desc">
-                Pakan terakhir diberikan pada pukul <b id="cooldownLastTime">--:--</b>. Tombol pakan dikunci selama 5
-                jam untuk mencegah overfeeding dan menjaga kualitas air.
-              </p>
-              <div class="cooldown-badge">
-                Sisa Waktu Jeda: <strong id="cooldownTimerBadge">05j 00m 00d</strong>
-              </div>
-              <div class="cooldown-actions">
-                <button type="button" class="btn-link-subtle" id="btnResetCooldown"
-                  title="Reset jeda 5 jam untuk keperluan pengujian / demo">
-                  ↺ Reset Jeda (Khusus Uji Coba)
-                </button>
+
+              <!-- Status animasi saat mengeluarkan pakan -->
+              <div class="feed-action-progress" id="feedActionProgress" style="display: none;">
+                <div class="spinner"></div>
+                <span id="feedActionStatusText">Motor Servo berputar mengeluarkan pakan...</span>
               </div>
             </div>
+          </section>
 
-            <!-- Status animasi saat mengeluarkan pakan -->
-            <div class="feed-action-progress" id="feedActionProgress" style="display: none;">
-              <div class="spinner"></div>
-              <span id="feedActionStatusText">Motor Servo berputar mengeluarkan pakan...</span>
+          <!-- Panel Jadwal Pakan Otomatis -->
+          <section class="card panel-card">
+            <div class="card-header">
+              <h3>Jadwal Pakan Otomatis</h3>
+              <button class="btn btn-sm btn-outline" id="btnToggleAddSchedule">+ Tambah Jam</button>
             </div>
-          </div>
-        </section>
-      </div>
+            <div class="card-body">
+              <!-- Form tambah jadwal (toggle) -->
+              <div class="add-schedule-box" id="addScheduleBox" style="display: none;">
+                <h4>Tambah Jadwal Baru</h4>
+                <div class="schedule-inputs">
+                  <input type="time" id="newScheduleTime" value="12:00">
+                  <select id="newScheduleGrams" class="schedule-grams-select" title="Pilih Durasi Pakan">
+                    <option value="5">0,5 detik (Porsi Mini)</option>
+                    <option value="9">0,9 detik (Porsi Halus)</option>
+                    <option value="10">1 detik (Porsi Kecil)</option>
+                    <option value="25" selected>2,5 detik (Porsi Sedang)</option>
+                    <option value="50">5 detik (Porsi Besar)</option>
+                    <option value="100">10 detik (Porsi Ekstra)</option>
+                  </select>
+                  <button class="btn btn-primary btn-sm" id="btnSaveSchedule">Simpan</button>
+                </div>
+              </div>
 
-    </div>
+              <div class="schedule-list" id="scheduleListContainer">
+                <!-- Item jadwal dimasukkan via Javascript -->
+              </div>
+            </div>
+          </section>
 
-    <!-- ======================================================
-         VIEW 2: JADWAL PAKAN OTOMATIS
-         ====================================================== -->
-    <div class="app-view" id="view-schedules" data-view="schedules">
-      <div class="view-page-header">
-        <div>
-          <h2 class="view-page-title">Jadwal Pakan Otomatis</h2>
-          <p class="view-page-subtitle">Atur waktu, durasi servo, dan status aktif pemberian pakan otomatis harian</p>
         </div>
-        <button type="button" class="btn btn-outline btn-sm btn-back-dashboard" data-nav-view="dashboard">
-          &larr; Kembali ke Dashboard
-        </button>
-      </div>
 
-      <div class="view-single-panel">
-        <!-- Panel Jadwal Pakan Otomatis -->
-        <section class="card panel-card">
-          <div class="card-header">
-            <h3>Jadwal Pakan Otomatis</h3>
-            <button class="btn btn-sm btn-outline" id="btnToggleAddSchedule">+ Tambah Jam</button>
-          </div>
-          <div class="card-body">
-            <!-- Form tambah jadwal (toggle) -->
-            <div class="add-schedule-box" id="addScheduleBox" style="display: none;">
-              <h4>Tambah Jadwal Baru</h4>
-              <div class="schedule-inputs">
-                <input type="time" id="newScheduleTime" value="12:00">
-                <select id="newScheduleGrams" class="schedule-grams-select" title="Pilih Durasi Pakan">
-                  <option value="5">0,5 detik (Porsi Mini)</option>
-                  <option value="9">0,9 detik (Porsi Halus)</option>
-                  <option value="10">1 detik (Porsi Kecil)</option>
-                  <option value="25" selected>2,5 detik (Porsi Sedang)</option>
-                  <option value="50">5 detik (Porsi Besar)</option>
-                  <option value="100">10 detik (Porsi Ekstra)</option>
-                </select>
-                <button class="btn btn-primary btn-sm" id="btnSaveSchedule">Simpan</button>
-              </div>
-            </div>
-
-            <div class="schedule-list" id="scheduleListContainer">
-              <!-- Item jadwal dimasukkan via Javascript -->
-            </div>
-          </div>
-        </section>
-      </div>
-    </div>
-
-    <!-- ======================================================
-         VIEW 3: DIAGRAM PERBANDINGAN PAKAN
-         ====================================================== -->
-    <div class="app-view" id="view-feed-chart" data-view="feed-chart">
-      <div class="view-page-header">
-        <div>
-          <h2 class="view-page-title">Diagram Perbandingan Pakan</h2>
-          <p class="view-page-subtitle">Visualisasi konsumsi pakan harian, target jadwal aktif, dan sisa stok tabung</p>
-        </div>
-        <button type="button" class="btn btn-outline btn-sm btn-back-dashboard" data-nav-view="dashboard">
-          &larr; Kembali ke Dashboard
-        </button>
-      </div>
-
-      <div class="view-single-panel">
-        <!-- Panel Diagram Perbandingan Pakan -->
-        <section class="card panel-card" id="cardFeedChart">
+        <!-- Kolom Kanan: Diagram Perbandingan Pakan -->
+        <div class="column-right">
+          <section class="card panel-card" id="cardFeedChart">
           <div class="card-header">
             <div>
               <h3>Diagram Perbandingan Pakan</h3>
@@ -578,11 +522,14 @@
 
           </div>
         </section>
+        </div>
+
       </div>
+
     </div>
 
     <!-- ======================================================
-         VIEW 4: LAPORAN PEMANTAUAN AIR & FUZZY SUGENO
+         VIEW 2: LAPORAN PEMANTAUAN AIR & FUZZY SUGENO
          ====================================================== -->
     <div class="app-view" id="view-water-report" data-view="water-report">
       <div class="view-page-header">
