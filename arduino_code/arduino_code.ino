@@ -43,8 +43,8 @@ constexpr uint8_t PIN_SERVO     = 18;  // Motor Servo Dispenser Pakan
 // >>> [2] KREDENSIAL FIREBASE RESMI ANDA TELAH DITERAPKAN DI SINI <<<
 // ==============================================================================
 // Ganti dengan SSID dan Password WiFi Anda
-const char *WIFI_SSID     = "Tusk";
-const char *WIFI_PASSWORD = "Kaine234";
+const char *WIFI_SSID     = "01_4G";
+const char *WIFI_PASSWORD = "1sampai9";
 
 // URL Firebase Realtime Database Anda (Penuh dengan https://, tanpa garis miring di akhir)
 const char *FIREBASE_URL  = "https://connect-esp32-to-database-default-rtdb.asia-southeast1.firebasedatabase.app"; 
@@ -69,6 +69,12 @@ constexpr float HOPPER_MAX_GRAMS    = 850.0f;
 // Batas minimum persentase pakan di tabung (di bawah ini dianggap kritis/habis)
 constexpr float STOCK_MIN_PERCENT   = 8.0f;
 
+// Kalibrasi Sensor Kekeruhan (Turbidity ADC 12-bit ESP32: 0 - 4095)
+// Sesuaikan TURBIDITY_ADC_CLEAR dengan nilai ADC saat probe di udara kering / air jernih
+constexpr float TURBIDITY_ADC_CLEAR = 2950.0f; // 0% keruh (udara bersih / air jernih)
+constexpr float TURBIDITY_ADC_MID   = 2100.0f; // 50% keruh (mulai keruh)
+constexpr float TURBIDITY_ADC_DIRTY = 900.0f;  // 100% keruh (sangat keruh/pekat)
+
 constexpr uint32_t FEED_INTERVAL_MS = 5UL * 60UL * 60UL * 1000UL; // Interval jeda pakan manual (5 jam)
 constexpr uint32_t DEFAULT_SERVO_OPEN_MS = 2500; // Durasi default pakan jika tidak ditentukan (2.5 detik)
 constexpr int SERVO_CLOSED_DEG      = 10;     // Sudut servo tertutup rapat
@@ -91,6 +97,12 @@ float stockGrams       = NAN;
 float sugenoScore      = 0.0f;
 String sugenoDecision  = "Menunggu Evaluasi";
 
+// Profil Tipe Ikan Aktif (otomatis disinkronkan dari Firebase /pond/fish_profile)
+String activeFishName     = "Ikan Koki";
+float  fishTempMin        = 20.0f;
+float  fishTempMax        = 24.0f;
+float  fishTurbidityMax   = 25.0f; // Batas kekeruhan maksimal (%) sesuai tipe ikan
+
 bool feeding           = false;
 uint32_t feedStartedAt = 0;
 uint32_t currentFeedDurationMs = DEFAULT_SERVO_OPEN_MS;
@@ -98,6 +110,7 @@ uint32_t lastFeedAt    = 0;
 uint32_t lastSampleAt  = 0;
 uint32_t lastUploadAt  = 0;
 uint32_t lastCheckTriggerAt = 0;
+uint32_t lastCheckFishProfileAt = 0;
 
 // ==============================================================================
 // 4. PEMBACAAN JARAK SENSOR ULTRASONIK HC-SR04
@@ -133,20 +146,24 @@ float rampUp(float x, float a, float b)   { return clamp01((x - a) / (b - a)); }
 float rampDown(float x, float a, float b) { return 1.0f - rampUp(x, a, b); }
 
 /**
- * Menghitung skor kelayakan pakan [0.0 - 1.0] dan rekomendasi status berdasarkan 3 Parameter:
+ * Menghitung skor kelayakan pakan [0.0 - 1.0] dan rekomendasi status berdasarkan 3 Parameter
+ * yang menyesuaikan ambang batas profil tipe ikan aktif (fishTempMin, fishTempMax, fishTurbidityMax):
  * 1. Suhu Air Kolam (°C) -> Dingin, Ideal, Hangat/Panas
- * 2. Kekeruhan Air (ADC Raw) -> Jernih, Agak Keruh, Sangat Keruh
+ * 2. Kekeruhan Air (%) -> Jernih (< fishTurbidityMax), Keruh (> fishTurbidityMax)
  * 3. Ketersediaan Pakan (%) dari Sensor Ultrasonik -> Kritis/Kosong, Cukup, Penuh
  */
-float sugenoSuitability(float t, float turbidityRaw, float foodPct) {
-  // Derajat Keanggotaan Suhu Air
-  const float tempCold   = rampDown(t, 20.0f, 24.0f);
-  const float tempOK     = triangle(t, 22.0f, 27.0f, 32.0f);
-  const float tempWarm   = rampUp(t, 29.0f, 34.0f);
+float sugenoSuitability(float t, float turbidityPct, float foodPct) {
+  // Derajat Keanggotaan Suhu Air (dinamis mengikuti profil tipe ikan aktif)
+  const float tempMid  = (fishTempMin + fishTempMax) * 0.5f;
+  const float tempCold = rampDown(t, fishTempMin - 2.5f, fishTempMin);
+  const float tempOK   = triangle(t, fishTempMin - 1.5f, tempMid, fishTempMax + 1.5f);
+  const float tempWarm = rampUp(t, fishTempMax, fishTempMax + 3.0f);
 
-  // Derajat Keanggotaan Kekeruhan Air (ADC tinggi = Jernih, ADC rendah = Keruh)
-  const float waterClear  = rampDown(turbidityRaw, 1200.0f, 2800.0f);
-  const float waterCloudy = rampUp(turbidityRaw, 1600.0f, 3200.0f);
+  // Derajat Keanggotaan Kekeruhan Air (0% = Jernih, 100% = Keruh)
+  // Menyesuaikan batas toleransi kekeruhan tipe ikan aktif (fishTurbidityMax)
+  const float clearLow    = max(5.0f, fishTurbidityMax - 10.0f);
+  const float waterClear  = rampDown(turbidityPct, clearLow, fishTurbidityMax + 5.0f);
+  const float waterCloudy = rampUp(turbidityPct, fishTurbidityMax, fishTurbidityMax + 15.0f);
 
   // Derajat Keanggotaan Level Pakan Tabung (Sensor Ultrasonik)
   const float foodReady  = rampUp(foodPct, 10.0f, 35.0f);
@@ -190,21 +207,29 @@ void sampleSensors() {
     tempSensorOk = false;
   }
 
-  // 2. Kekeruhan Air (ADC1 & Estimasi % Kekeruhan)
-  const int adc = analogRead(PIN_TURBIDITY);
-  if (adc >= 0 && adc <= 4095) {
-    turbidityAdc = static_cast<float>(adc);
+  // 2. Kekeruhan Air (ADC1 rata-rata 16 sampel & Estimasi % Kekeruhan)
+  long adcSum = 0;
+  constexpr int TURB_SAMPLES = 16;
+  for (int i = 0; i < TURB_SAMPLES; i++) {
+    adcSum += analogRead(PIN_TURBIDITY);
+    delayMicroseconds(200);
+  }
+  const float adcAvg = static_cast<float>(adcSum) / TURB_SAMPLES;
+  if (adcAvg >= 0.0f && adcAvg <= 4095.0f) {
+    turbidityAdc = adcAvg;
 
-    // Konversi ADC ke Persentase Kekeruhan (0 - 100%) yang realistis untuk sensor kekeruhan analog di ESP32:
-    // Tegangan/ADC tinggi = Jernih (0% keruh)
-    // Tegangan/ADC rendah = Keruh (100% keruh)
+    // Konversi ADC ke Persentase Kekeruhan (0 - 100%):
+    // ADC >= TURBIDITY_ADC_CLEAR = Jernih / Udara (0% keruh)
+    // ADC <= TURBIDITY_ADC_DIRTY = Sangat Keruh (100% keruh)
     float ntu = 0.0f;
-    if (turbidityAdc >= 3200.0f) {
-      ntu = (3800.0f - turbidityAdc) / (3800.0f - 3200.0f) * 20.0f;
-    } else if (turbidityAdc >= 2000.0f) {
-      ntu = 20.0f + (3200.0f - turbidityAdc) / (3200.0f - 2000.0f) * 30.0f;
+    if (turbidityAdc >= TURBIDITY_ADC_CLEAR) {
+      ntu = 0.0f;
+    } else if (turbidityAdc >= TURBIDITY_ADC_MID) {
+      ntu = (TURBIDITY_ADC_CLEAR - turbidityAdc) / (TURBIDITY_ADC_CLEAR - TURBIDITY_ADC_MID) * 50.0f;
+    } else if (turbidityAdc >= TURBIDITY_ADC_DIRTY) {
+      ntu = 50.0f + (TURBIDITY_ADC_MID - turbidityAdc) / (TURBIDITY_ADC_MID - TURBIDITY_ADC_DIRTY) * 50.0f;
     } else {
-      ntu = 50.0f + (2000.0f - turbidityAdc) / (2000.0f - 800.0f) * 50.0f;
+      ntu = 100.0f;
     }
     turbidityNtu = max(0.0f, min(100.0f, ntu));
   }
@@ -226,9 +251,9 @@ void sampleSensors() {
     }
   }
 
-  // 4. Hitung Skor & Keputusan Logika Fuzzy Sugeno
-  float tempForFuzzy = isfinite(waterC) ? waterC : 28.0f;
-  float turbForFuzzy = isfinite(turbidityAdc) ? turbidityAdc : 2400.0f;
+  // 4. Hitung Skor & Keputusan Logika Fuzzy Sugeno (mengikuti batas profil tipe ikan)
+  float tempForFuzzy = isfinite(waterC) ? waterC : ((fishTempMin + fishTempMax) * 0.5f);
+  float turbForFuzzy = isfinite(turbidityNtu) ? turbidityNtu : 18.0f;
   float foodForFuzzy = isfinite(foodLevelPercent) ? foodLevelPercent : 85.0f;
   sugenoScore = sugenoSuitability(tempForFuzzy, turbForFuzzy, foodForFuzzy);
 
@@ -239,10 +264,12 @@ void sampleSensors() {
     sugenoDecision = "Sangat Layak (Kondisi Prima)";
   } else if (sugenoScore >= 0.45f) {
     sugenoDecision = "Cukup Layak (Porsi Standar)";
-  } else if (tempForFuzzy > 31.0f) {
+  } else if (tempForFuzzy > fishTempMax + 2.5f) {
     sugenoDecision = "Tunda Pakan: Suhu Air Terlalu Hangat";
-  } else if (tempForFuzzy < 22.0f) {
+  } else if (tempForFuzzy < fishTempMin - 2.0f) {
     sugenoDecision = "Tunda Pakan: Suhu Air Terlalu Dingin";
+  } else if (turbForFuzzy > fishTurbidityMax + 15.0f) {
+    sugenoDecision = "Tunda Pakan: Air Kolam Terlalu Keruh";
   } else {
     sugenoDecision = "Tunda Pakan: Air Kolam Keruh";
   }
@@ -408,6 +435,73 @@ float parseJsonFloat(const String& json, const String& key) {
     return json.substring(startPos, endPos).toFloat();
   }
   return -1.0f;
+}
+
+String parseJsonString(const String& json, const String& key) {
+  int keyPos = json.indexOf("\"" + key + "\"");
+  if (keyPos < 0) return "";
+  int colonPos = json.indexOf(':', keyPos);
+  if (colonPos < 0) return "";
+  int firstQuote = json.indexOf('"', colonPos + 1);
+  if (firstQuote < 0) return "";
+  int secondQuote = json.indexOf('"', firstQuote + 1);
+  if (secondQuote < 0) return "";
+  return json.substring(firstQuote + 1, secondQuote);
+}
+
+void checkFirebaseFishProfile() {
+  if (WiFi.status() != WL_CONNECTED || FIREBASE_URL[0] == '\0' || feeding) return;
+
+  WiFiClientSecure client;
+  if (FIREBASE_ROOT_CA != nullptr && strlen(FIREBASE_ROOT_CA) > 0) {
+    client.setCACert(FIREBASE_ROOT_CA);
+  } else {
+    client.setInsecure();
+  }
+
+  HTTPClient http;
+  String url = String(FIREBASE_URL) + "/pond/fish_profile.json";
+  if (FIREBASE_AUTH_TOKEN[0] != '\0') {
+    url += "?auth=" + String(FIREBASE_AUTH_TOKEN);
+  }
+
+  if (http.begin(client, url)) {
+    int httpCode = http.GET();
+    if (httpCode == HTTP_CODE_OK) {
+      String payload = http.getString();
+      if (payload.length() > 2 && payload != "null") {
+        float newTempMin = parseJsonFloat(payload, "temp_min");
+        float newTempMax = parseJsonFloat(payload, "temp_max");
+        float newTurbMax = parseJsonFloat(payload, "turbidity_max");
+        String newName   = parseJsonString(payload, "name");
+
+        bool updated = false;
+        if (newTempMin >= 10.0f && newTempMax <= 40.0f && newTempMin < newTempMax) {
+          if (fabs(fishTempMin - newTempMin) > 0.01f || fabs(fishTempMax - newTempMax) > 0.01f) {
+            fishTempMin = newTempMin;
+            fishTempMax = newTempMax;
+            updated = true;
+          }
+        }
+        if (newTurbMax >= 5.0f && newTurbMax <= 95.0f) {
+          if (fabs(fishTurbidityMax - newTurbMax) > 0.01f) {
+            fishTurbidityMax = newTurbMax;
+            updated = true;
+          }
+        }
+        if (newName.length() > 0 && activeFishName != newName) {
+          activeFishName = newName;
+          updated = true;
+        }
+
+        if (updated) {
+          Serial.printf("[Profil Ikan] Sinkron Firebase: %s | Suhu Ideal: %.1f-%.1f C | Batas Keruh Maks: %.0f%%\n",
+                        activeFishName.c_str(), fishTempMin, fishTempMax, fishTurbidityMax);
+        }
+      }
+    }
+    http.end();
+  }
 }
 
 void checkFirebaseFeedTrigger() {
@@ -599,6 +693,7 @@ void setup() {
     Serial.println("\nWiFi Berhasil Terhubung!");
     Serial.print("Alamat IP ESP32: http://");
     Serial.println(WiFi.localIP());
+    checkFirebaseFishProfile();
   } else {
     Serial.println("\nWiFi belum terhubung. Melanjutkan dalam mode offline.");
   }
@@ -652,6 +747,12 @@ void loop() {
   if (now - lastUploadAt >= 4000UL) {
     lastUploadAt = now;
     uploadTelemetryToFirebase();
+  }
+
+  // 6. Sinkronkan profil tipe ikan aktif (suhu & batas kekeruhan) dari Firebase setiap 10 detik
+  if (now - lastCheckFishProfileAt >= 10000UL) {
+    lastCheckFishProfileAt = now;
+    checkFirebaseFishProfile();
   }
 
   delay(5);

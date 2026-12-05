@@ -25,6 +25,14 @@ const FIREBASE_CONFIG = {
 // ========================================================
 // 1. STATE & DATA AWAL (Disimpan juga di LocalStorage)
 // ========================================================
+function getTodayDateKey() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 const DEFAULT_STATE = {
   // Mode default langsung aktif ke Firebase
   mode: 'firebase',
@@ -44,9 +52,11 @@ const DEFAULT_STATE = {
   storageRemaining: 850, // gram
 
   // Pakan Hari Ini
-  feedToday: 120, // gram
-  feedTarget: 150, // gram
-  feedCountToday: 3,
+  feedDate: getTodayDateKey(),
+  feedToday: 0, // gram
+  feedTarget: 75, // gram (otomatis mengikuti total jadwal aktif)
+  feedCountToday: 0,
+  feedManualToday: 0,
 
   // Sensor
   currentTemp: 28.4,
@@ -148,6 +158,17 @@ function loadState() {
       if (!merged.selectedFishId) {
         merged.selectedFishId = DEFAULT_STATE.selectedFishId;
       }
+      // Reset otomatis Pakan Hari Ini jika tanggal berganti
+      const todayKey = getTodayDateKey();
+      if (merged.feedDate !== todayKey) {
+        merged.feedDate = todayKey;
+        merged.feedToday = 0;
+        merged.feedCountToday = 0;
+        merged.feedManualToday = 0;
+      }
+      merged.feedToday = Math.max(0, Number(merged.feedToday) || 0);
+      merged.feedCountToday = Math.max(0, Number(merged.feedCountToday) || 0);
+      merged.feedManualToday = Math.max(0, Number(merged.feedManualToday) || 0);
       return merged;
     }
   } catch (e) {
@@ -162,6 +183,39 @@ function saveState() {
   } catch (e) {
     console.warn('Gagal menyimpan state:', e);
   }
+}
+
+/**
+ * Memastikan penghitung Pakan Hari Ini di-reset otomatis saat berganti hari
+ */
+function ensureTodayFeedState() {
+  const todayKey = getTodayDateKey();
+  if (appState.feedDate !== todayKey) {
+    appState.feedDate = todayKey;
+    appState.feedToday = 0;
+    appState.feedCountToday = 0;
+    appState.feedManualToday = 0;
+    saveState();
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Menghitung target pakan harian dari total jadwal aktif (atau fallback minimal 25g)
+ */
+function computeDailyFeedTarget() {
+  if (Array.isArray(appState.schedules)) {
+    const activeSum = appState.schedules
+      .filter(s => s && s.enabled)
+      .reduce((sum, s) => sum + Math.max(5, Math.round(parseFloat(s.grams) || 0)), 0);
+    if (activeSum > 0) {
+      appState.feedTarget = activeSum;
+      return activeSum;
+    }
+  }
+  appState.feedTarget = Math.max(25, Number(appState.feedTarget) || 75);
+  return appState.feedTarget;
 }
 
 // ========================================================
@@ -282,6 +336,9 @@ const newFishNotes = document.getElementById('newFishNotes');
 const tempLabelCold = document.getElementById('tempLabelCold');
 const tempLabelIdeal = document.getElementById('tempLabelIdeal');
 const tempLabelWarm = document.getElementById('tempLabelWarm');
+const turbLabelClear = document.getElementById('turbLabelClear');
+const turbLabelModerate = document.getElementById('turbLabelModerate');
+const turbLabelDirty = document.getElementById('turbLabelDirty');
 
 // Switch Tema Latar Hitam / Putih
 const themeToggleBtn = document.getElementById('themeToggleBtn');
@@ -323,6 +380,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderWaterTextSummary();
   renderWaterReadingsList();
   renderAllState();
+  syncFishProfileToFirebase(getActiveFish());
   renderFeedChart();
   initEventListeners();
   startSensorMonitoring();
@@ -497,19 +555,20 @@ function updateTurbidity(val) {
   const ntu = appState.currentTurbidity;
   const activeFish = getActiveFish();
   const maxTurb = activeFish.turbidityMax || 30;
+  const dangerTurb = maxTurb + 15;
 
-  let statusText = 'Air Jernih (Aman)';
+  let statusText = `Air Jernih (Ideal ${activeFish.name})`;
   let pillClass = 'status-safe';
   let barPercent = Math.min(100, Math.max(10, (ntu / 100) * 100));
 
-  if (ntu > maxTurb + 15) {
-    statusText = 'Air Keruh (Bahaya)';
+  if (ntu > dangerTurb) {
+    statusText = `Air Keruh (Bahaya > ${dangerTurb}%)`;
     pillClass = 'status-alert';
   } else if (ntu > maxTurb) {
-    statusText = 'Melebihi Batas Ideal';
+    statusText = `Melebihi Batas (${maxTurb}%)`;
     pillClass = 'status-warn';
   } else {
-    statusText = 'Air Jernih (Bagus)';
+    statusText = `Air Jernih (< ${maxTurb}%)`;
     pillClass = 'status-safe';
   }
 
@@ -517,9 +576,9 @@ function updateTurbidity(val) {
   turbidityStatusEl.textContent = statusText;
   turbidityBarEl.style.width = `${barPercent}%`;
 
-  if (ntu > 50) {
+  if (ntu > dangerTurb) {
     turbidityBarEl.style.backgroundColor = '#dc2626';
-  } else if (ntu >= 25) {
+  } else if (ntu > maxTurb) {
     turbidityBarEl.style.backgroundColor = '#d97706';
   } else {
     turbidityBarEl.style.backgroundColor = '#0284c7';
@@ -535,12 +594,17 @@ function renderSensors() {
  * Menghitung & Menampilkan Metrik Pakan (Hari Ini & Sisa Tabung)
  */
 function renderFeedMetrics() {
-  // Pakan Hari Ini
-  feedTodayValueEl.textContent = appState.feedToday;
-  feedTargetLabelEl.textContent = `${appState.feedTarget}g`;
-  feedCountTodayEl.textContent = `${appState.feedCountToday} kali`;
+  ensureTodayFeedState();
+  const dailyTarget = computeDailyFeedTarget();
+  const feedToday = Math.max(0, Number(appState.feedToday) || 0);
+  const feedCount = Math.max(0, Number(appState.feedCountToday) || 0);
 
-  const percentToday = Math.min(100, Math.round((appState.feedToday / appState.feedTarget) * 100));
+  // Pakan Hari Ini
+  feedTodayValueEl.textContent = feedToday;
+  feedTargetLabelEl.textContent = `${dailyTarget}g`;
+  feedCountTodayEl.textContent = `${feedCount} kali`;
+
+  const percentToday = dailyTarget > 0 ? Math.min(100, Math.round((feedToday / dailyTarget) * 100)) : 0;
   feedPercentTodayEl.textContent = `${percentToday}%`;
   feedTodayBarEl.style.width = `${percentToday}%`;
 
@@ -751,6 +815,25 @@ async function dispenseFeed(grams, source = 'Manual') {
         });
         ok = directRes.ok;
         resData = { success: ok };
+
+        // Sinkronkan juga akumulasi Pakan Hari Ini ke node sensors Firebase
+        if (ok) {
+          ensureTodayFeedState();
+          const nextFeedToday = Math.max(0, Number(appState.feedToday) || 0) + grams;
+          const nextFeedCount = Math.max(0, Number(appState.feedCountToday) || 0) + 1;
+          const nextTarget = computeDailyFeedTarget();
+          const sensorsUrl = `${FIREBASE_CONFIG.databaseURL}/pond/sensors.json?auth=${FIREBASE_CONFIG.apiKey}`;
+          fetch(sensorsUrl, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              feed_today: nextFeedToday,
+              feed_target: nextTarget,
+              feed_count_today: nextFeedCount,
+              feed_date: getTodayDateKey()
+            })
+          }).catch(() => { });
+        }
       }
 
       if (ok && resData && resData.success !== false) {
@@ -760,8 +843,8 @@ async function dispenseFeed(grams, source = 'Manual') {
       }
     } catch (err) {
       console.error('Gagal mengirim pakan ke Firebase:', err);
-      alert(`Peringatan: Gagal mengirim sinyal ke Firebase (${err.message}). Sistem tetap mencatat simulasi lokal.`);
-      success = true; // izinkan pencatatan lokal agar alur tidak terputus
+      alert(`Gagal mengirim perintah pakan ke Firebase (${err.message}). Pakan hari ini tidak dicatat karena perintah gagal terkirim.`);
+      success = false;
     }
   } else if (appState.mode === 'hardware') {
     // Mode Hardware: Kirim request HTTP ke Arduino / ESP32
@@ -776,9 +859,8 @@ async function dispenseFeed(grams, source = 'Manual') {
       }
     } catch (err) {
       console.error('Gagal menghubungi ESP32/Arduino:', err);
-      // Fallback atau notifikasi
-      alert(`Peringatan: Gagal mengirim sinyal ke Arduino (${err.message}). Sistem tetap mencatat simulasi lokal.`);
-      success = true; // izinkan pencatatan lokal agar alur tidak terputus
+      alert(`Gagal menghubungi ESP32/Arduino (${err.message}). Periksa koneksi alat, pakan hari ini tidak dicatat.`);
+      success = false;
     }
   } else {
     // Mode Simulasi: Beri jeda sesuai durasi putaran servo
@@ -787,12 +869,16 @@ async function dispenseFeed(grams, source = 'Manual') {
   }
 
   if (success) {
+    ensureTodayFeedState();
     // Hitung pengurangan di tabung & penambahan hari ini
     appState.storageRemaining = Math.max(0, appState.storageRemaining - grams);
     appState.foodLevelPercent = Math.min(100, Math.max(0, Math.round((appState.storageRemaining / appState.storageCapacity) * 100)));
     appState.foodDistanceCm = Math.min(25.0, 25.0 - (appState.foodLevelPercent / 100.0) * (25.0 - 4.0));
-    appState.feedToday += grams;
-    appState.feedCountToday += 1;
+    appState.feedToday = Math.max(0, Number(appState.feedToday) || 0) + grams;
+    appState.feedCountToday = Math.max(0, Number(appState.feedCountToday) || 0) + 1;
+    if (source === 'Manual') {
+      appState.feedManualToday = Math.max(0, Number(appState.feedManualToday) || 0) + grams;
+    }
 
     // Catat waktu pakan manual untuk mengaktifkan jeda 5 jam
     if (source === 'Manual') {
@@ -1335,8 +1421,10 @@ function startSensorMonitoring() {
                   food_distance_cm: (rawData.food_distance_cm !== undefined && rawData.food_distance_cm !== null) ? Number(rawData.food_distance_cm) : null,
                   food_level_percent: (rawData.food_level_percent !== undefined && rawData.food_level_percent !== null) ? Number(rawData.food_level_percent) : null,
                   sugenoDecision: rawData.sugenoDecision || null,
-                  feed_today: rawData.feed_today ?? 120,
-                  feed_target: rawData.feed_target ?? 150,
+                  feed_today: (rawData.feed_today !== undefined && rawData.feed_today !== null) ? Number(rawData.feed_today) : undefined,
+                  feed_target: (rawData.feed_target !== undefined && rawData.feed_target !== null) ? Number(rawData.feed_target) : undefined,
+                  feed_count_today: (rawData.feed_count_today !== undefined && rawData.feed_count_today !== null) ? Number(rawData.feed_count_today) : undefined,
+                  feed_date: rawData.feed_date || null,
                   sugenoScore: rawData.sugenoScore ?? null,
                   updated_at: rawData.updated_at ?? null
                 };
@@ -1363,12 +1451,16 @@ function startSensorMonitoring() {
           if (data.sugenoDecision) {
             appState.sugenoDecision = data.sugenoDecision;
           }
-          if (data.feed_today !== undefined) {
-            appState.feedToday = data.feed_today;
+          ensureTodayFeedState();
+          const todayKey = getTodayDateKey();
+          const isRemoteSameDay = !data.feed_date || data.feed_date === todayKey;
+          if (isRemoteSameDay && data.feed_today !== undefined && !isNaN(data.feed_today)) {
+            appState.feedToday = Math.max(appState.feedToday || 0, Number(data.feed_today));
           }
-          if (data.feed_target !== undefined) {
-            appState.feedTarget = data.feed_target;
+          if (isRemoteSameDay && data.feed_count_today !== undefined && !isNaN(data.feed_count_today)) {
+            appState.feedCountToday = Math.max(appState.feedCountToday || 0, Number(data.feed_count_today));
           }
+          computeDailyFeedTarget();
           if (data.sugenoScore !== undefined && data.sugenoScore !== null) {
             appState.sugenoScore = parseFloat(data.sugenoScore);
           }
@@ -1450,10 +1542,15 @@ function startSensorMonitoring() {
       newTurb = Math.max(12, Math.min(45, newTurb));
       updateTurbidity(newTurb);
 
-      // Hitung evaluasi Fuzzy Sugeno dinamis di mode simulasi
+      // Hitung evaluasi Fuzzy Sugeno dinamis di mode simulasi (mengikuti profil ikan aktif)
+      const activeFish = getActiveFish();
+      const minT = activeFish.tempMin || 24;
+      const maxT = activeFish.tempMax || 28;
+      const maxTurb = activeFish.turbidityMax || 30;
+      const idealMidT = (minT + maxT) / 2;
       const simPct = (appState.foodLevelPercent !== undefined && !isNaN(appState.foodLevelPercent)) ? appState.foodLevelPercent : 85;
-      const tNorm = Math.max(0, Math.min(1, 1 - Math.abs(newTemp - 27.5) / 5.5));
-      const turbNorm = Math.max(0, Math.min(1, (35 - newTurb) / 25));
+      const tNorm = Math.max(0, Math.min(1, 1 - Math.abs(newTemp - idealMidT) / Math.max(3, (maxT - minT) / 2 + 3)));
+      const turbNorm = Math.max(0, Math.min(1, (maxTurb + 15 - newTurb) / (maxTurb + 15)));
       const foodNorm = Math.max(0, Math.min(1, (simPct - 10) / 40));
       appState.sugenoScore = Math.max(0.05, Math.min(1.0, 0.45 * tNorm + 0.35 * turbNorm + 0.20 * foodNorm));
       if (simPct <= 8) {
@@ -1462,9 +1559,9 @@ function startSensorMonitoring() {
         appState.sugenoDecision = 'Sangat Layak (Kondisi Kolam Prima)';
       } else if (appState.sugenoScore >= 0.45) {
         appState.sugenoDecision = 'Cukup Layak (Porsi Standar)';
-      } else if (newTemp > 31.0) {
+      } else if (newTemp > maxT + 2.5) {
         appState.sugenoDecision = 'Tunda Pakan: Suhu Air Terlalu Hangat';
-      } else if (newTemp < 23.0) {
+      } else if (newTemp < minT - 2.0) {
         appState.sugenoDecision = 'Tunda Pakan: Suhu Air Terlalu Dingin';
       } else {
         appState.sugenoDecision = 'Tunda Pakan: Air Kolam Sedang Keruh';
@@ -1913,17 +2010,8 @@ function getActiveFish() {
   return found || appState.fishTypes[0];
 }
 
-function selectFishType(fishId) {
-  const target = appState.fishTypes.find(f => f.id === fishId);
+function syncFishProfileToFirebase(target) {
   if (!target) return;
-
-  appState.selectedFishId = fishId;
-  saveState();
-  renderFishUI();
-  renderSensors();
-  renderWaterTextSummary();
-
-  // Sinkronisasi info ikan ke Firebase jika sedang mode cloud
   if (appState.mode === 'firebase' && FIREBASE_CONFIG?.databaseURL) {
     try {
       const fishUrl = `${FIREBASE_CONFIG.databaseURL}/pond/fish_profile.json?auth=${FIREBASE_CONFIG.apiKey}`;
@@ -1943,8 +2031,22 @@ function selectFishType(fishId) {
   }
 }
 
+function selectFishType(fishId) {
+  const target = appState.fishTypes.find(f => f.id === fishId);
+  if (!target) return;
+
+  appState.selectedFishId = fishId;
+  saveState();
+  renderFishUI();
+  renderSensors();
+  renderWaterTextSummary();
+  syncFishProfileToFirebase(target);
+}
+
 function renderFishUI() {
   const active = getActiveFish();
+  const maxTurb = active.turbidityMax || 30;
+  const dangerTurb = maxTurb + 15;
 
   // Update Teks di Banner Atas
   if (activeFishPillText) {
@@ -1955,6 +2057,11 @@ function renderFishUI() {
   if (tempLabelCold) tempLabelCold.textContent = `Dingin (<${active.tempMin}°C)`;
   if (tempLabelIdeal) tempLabelIdeal.textContent = `Ideal (${active.tempMin}-${active.tempMax}°C)`;
   if (tempLabelWarm) tempLabelWarm.textContent = `Panas (>${active.tempMax}°C)`;
+
+  // Update Label Rentang Skala Kekeruhan di Kartu Kekeruhan Air
+  if (turbLabelClear) turbLabelClear.textContent = `Jernih (<${maxTurb}%)`;
+  if (turbLabelModerate) turbLabelModerate.textContent = `Sedang (${maxTurb}-${dangerTurb}%)`;
+  if (turbLabelDirty) turbLabelDirty.textContent = `Keruh (>${dangerTurb}%)`;
 
   // Render Deretan Tombol Pill di Dashboard
   if (fishPillButtonsContainer) {
@@ -2042,6 +2149,7 @@ function renderFishUI() {
             renderFishUI();
             renderSensors();
             renderWaterTextSummary();
+            syncFishProfileToFirebase(getActiveFish());
           }
         });
       }
@@ -2083,6 +2191,7 @@ function saveNewFishType() {
     return;
   }
 
+  const validTurbMax = isNaN(turbMax) ? 30 : Math.max(5, Math.min(90, turbMax));
   const newId = 'fish-' + Date.now();
   const newFish = {
     id: newId,
@@ -2091,7 +2200,7 @@ function saveNewFishType() {
     icon: '',
     tempMin: tempMin,
     tempMax: tempMax,
-    turbidityMax: isNaN(turbMax) ? 30 : turbMax,
+    turbidityMax: validTurbMax,
     feedDesc: feedDesc,
     desc: desc
   };
@@ -2110,6 +2219,7 @@ function saveNewFishType() {
   renderFishUI();
   renderSensors();
   renderWaterTextSummary();
+  syncFishProfileToFirebase(newFish);
   alert(`Berhasil menambahkan tipe ikan "${name}" dan mengaktifkannya!`);
 }
 
@@ -2231,12 +2341,12 @@ function renderFeedChart() {
       });
     }
 
-    // Tambahkan sesi manual jika pernah diberikan hari ini
-    if (appState.feedCountToday > 0) {
+    // Tambahkan sesi manual hanya jika benar-benar pernah diberikan secara manual hari ini
+    if ((appState.feedManualToday || 0) > 0) {
       sessions.push({
         time: 'Manual',
         name: 'Dispenser Manual',
-        grams: selectedFeedGrams || 25,
+        grams: appState.feedManualToday,
         colorClass: 'bar-color-manual'
       });
     }
