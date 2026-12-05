@@ -10,6 +10,7 @@
  * - HC-SR04 Ultrasonic Trigger   : GPIO 16 (Output Pulsa Trigger)
  * - HC-SR04 Ultrasonic Echo      : GPIO 17 (Input Pulsa Echo) -> Pengukur Level Pakan Tabung
  * - Servo Feeder Signal          : GPIO 18 (PWM 50Hz)
+ * - OLED Display I2C 0.96" (128x64): GPIO 21 (SDA), GPIO 22 (SCL) (SSD1306, 0x3C/0x3D)
  * 
  * Fitur Utama yang Digabungkan:
  * 1. Logika Fuzzy Sugeno (Zero-Order) 3-Input: Suhu Air, Kekeruhan Air, dan Level Stok Pakan Ultrasonik.
@@ -29,6 +30,9 @@
 #include <OneWire.h>
 #include <DallasTemperature.h>
 #include <ESP32Servo.h>
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
 
 // ==============================================================================
 // 1. KONFIGURASI PIN HARDWARE
@@ -38,13 +42,23 @@ constexpr uint8_t PIN_TURBIDITY = 34;  // Turbidity Sensor (ADC1, aman saat Wi-F
 constexpr uint8_t PIN_TRIG      = 16;  // HC-SR04 Ultrasonic Trigger
 constexpr uint8_t PIN_ECHO      = 17;  // HC-SR04 Ultrasonic Echo
 constexpr uint8_t PIN_SERVO     = 18;  // Motor Servo Dispenser Pakan
+constexpr uint8_t PIN_OLED_SDA  = 21;  // I2C SDA untuk OLED SSD1306
+constexpr uint8_t PIN_OLED_SCL  = 22;  // I2C SCL untuk OLED SSD1306
+
+// Konfigurasi OLED Display 0.96" (128x64) - Animasi Ikan Halus (FreeRTOS Task)
+constexpr uint8_t  OLED_WIDTH            = 128;
+constexpr uint8_t  OLED_HEIGHT           = 64;
+constexpr int8_t   OLED_RESET            = -1;
+constexpr uint8_t  FISH_BMP_WIDTH        = 24;
+constexpr uint8_t  FISH_BMP_HEIGHT       = 12;
+constexpr uint32_t OLED_ANIM_INTERVAL_MS = 55UL;  // ~18 FPS di task terpisah agar sangat lancar
 
 // ==============================================================================
 // >>> [2] KREDENSIAL FIREBASE RESMI ANDA TELAH DITERAPKAN DI SINI <<<
 // ==============================================================================
 // Ganti dengan SSID dan Password WiFi Anda
-const char *WIFI_SSID     = "01_4G";
-const char *WIFI_PASSWORD = "1sampai9";
+const char *WIFI_SSID     = "Bang Bentar";
+const char *WIFI_PASSWORD = "12345678";
 
 // URL Firebase Realtime Database Anda (Penuh dengan https://, tanpa garis miring di akhir)
 const char *FIREBASE_URL  = "https://connect-esp32-to-database-default-rtdb.asia-southeast1.firebasedatabase.app"; 
@@ -60,14 +74,14 @@ const char *FIREBASE_ROOT_CA = "";
 // ==============================================================================
 // 3. KALIBRASI SENSOR ULTRASONIK HC-SR04 & PARAMETER SERVO
 // ==============================================================================
-// Jarak sensor ke dasar saat tabung pakan kosong (cm)
-constexpr float CONTAINER_DEPTH_CM  = 25.0f;
+// Jarak sensor ke dasar saat tabung pakan kosong (cm) -> 10.16f agar bacaan 10.0 cm = ~2%
+constexpr float CONTAINER_DEPTH_CM  = 10.16f;
 // Jarak sensor ke permukaan pelet saat tabung pakan terisi penuh (cm)
-constexpr float DISTANCE_FULL_CM    = 4.0f;
+constexpr float DISTANCE_FULL_CM    = 2.1f;
 // Estimasi bobot pakan saat tabung terisi 100% penuh (gram)
-constexpr float HOPPER_MAX_GRAMS    = 850.0f;
+constexpr float HOPPER_MAX_GRAMS    = 500.0f;
 // Batas minimum persentase pakan di tabung (di bawah ini dianggap kritis/habis)
-constexpr float STOCK_MIN_PERCENT   = 8.0f;
+constexpr float STOCK_MIN_PERCENT   = 7.0f;
 
 // Kalibrasi Sensor Kekeruhan (Turbidity ADC 12-bit ESP32: 0 - 4095)
 // Sesuaikan TURBIDITY_ADC_CLEAR dengan nilai ADC saat probe di udara kering / air jernih
@@ -77,14 +91,18 @@ constexpr float TURBIDITY_ADC_DIRTY = 900.0f;  // 100% keruh (sangat keruh/pekat
 
 constexpr uint32_t FEED_INTERVAL_MS = 5UL * 60UL * 60UL * 1000UL; // Interval jeda pakan manual (5 jam)
 constexpr uint32_t DEFAULT_SERVO_OPEN_MS = 2500; // Durasi default pakan jika tidak ditentukan (2.5 detik)
-constexpr int SERVO_CLOSED_DEG      = 10;     // Sudut servo tertutup rapat
-constexpr int SERVO_OPEN_DEG        = 80;     // Sudut servo terbuka menuang pakan
+constexpr uint8_t  SERVO_CYCLES_COUNT    = 3;    // Jumlah gerakan buka-tutup servo setiap kali tombol pakan ditekan
+constexpr uint32_t SERVO_STEP_OPEN_MS    = 650UL; // Durasi katup servo terbuka tiap 1 gerakan (ms)
+constexpr uint32_t SERVO_STEP_CLOSE_MS   = 550UL; // Jeda servo menutup penuh antar gerakan (ms)
+constexpr int SERVO_CLOSED_DEG      = 0;     // Sudut servo tertutup rapat
+constexpr int SERVO_OPEN_DEG        = 70;     // Sudut servo terbuka menuang pakan
 
 // Inisialisasi Objek Hardware & Server
 OneWire oneWire(PIN_ONEWIRE);
 DallasTemperature tempSensor(&oneWire);
 Servo feeder;
 WebServer localServer(80); // Fallback Web Server lokal
+Adafruit_SSD1306 display(OLED_WIDTH, OLED_HEIGHT, &Wire, OLED_RESET);
 
 // Variabel Status Telemetri
 float waterC           = NAN;
@@ -103,14 +121,31 @@ float  fishTempMin        = 20.0f;
 float  fishTempMax        = 24.0f;
 float  fishTurbidityMax   = 25.0f; // Batas kekeruhan maksimal (%) sesuai tipe ikan
 
-bool feeding           = false;
+volatile bool feeding  = false;
 uint32_t feedStartedAt = 0;
 uint32_t currentFeedDurationMs = DEFAULT_SERVO_OPEN_MS;
+uint8_t  feedCycleCurrent = 0;
+uint8_t  feedCycleTarget  = SERVO_CYCLES_COUNT;
+bool     servoIsOpen      = false;
+uint32_t servoStepAt      = 0;
 uint32_t lastFeedAt    = 0;
 uint32_t lastSampleAt  = 0;
 uint32_t lastUploadAt  = 0;
 uint32_t lastCheckTriggerAt = 0;
 uint32_t lastCheckFishProfileAt = 0;
+
+// Variabel Status & Animasi OLED
+bool         oledAvailable   = false;
+uint8_t      oledAddress     = 0x3C;
+int16_t      fishPosX        = -24;
+uint8_t      fishAnimStep    = 0;
+TaskHandle_t oledTaskHandle  = nullptr;
+
+// Posisi butiran pakan jatuh saat servo memberi pakan (feeding == true)
+constexpr uint8_t PELLET_COUNT = 4;
+int16_t pelletX[PELLET_COUNT]  = {84, 92, 88, 98};
+int16_t pelletY[PELLET_COUNT]  = {2, 12, 22, 6};
+uint8_t biteFlashTicks         = 0;
 
 // ==============================================================================
 // 4. PEMBACAAN JARAK SENSOR ULTRASONIK HC-SR04
@@ -276,12 +311,20 @@ void sampleSensors() {
 }
 
 // ==============================================================================
-// 7. KONTROL MOTOR SERVO DISPENSER PAKAN (DURASI PRESISI)
+// 7. KONTROL MOTOR SERVO DISPENSER PAKAN (3 KALI GERAKAN BUKA-TUTUP NON-BLOCKING)
 // ==============================================================================
-void triggerFeederAction(uint32_t now, uint32_t durationMs, const char* reason, bool bypassCooldown = false) {
-  if (isfinite(foodLevelPercent) && foodLevelPercent <= STOCK_MIN_PERCENT) {
-    Serial.println("[Feeder] Dibatalkan: Stok pakan di tabung habis/kritis berdasarkan sensor ultrasonik!");
+void triggerFeederAction(uint32_t now, uint32_t durationMs, const char* reason, bool bypassCooldown = false, uint8_t cycles = SERVO_CYCLES_COUNT) {
+  if (feeding) {
+    Serial.println("[Feeder] Diabaikan: Siklus gerakan servo sedang berlangsung.");
     return;
+  }
+
+  if (isfinite(foodLevelPercent) && foodLevelPercent <= STOCK_MIN_PERCENT) {
+    if (!bypassCooldown) {
+      Serial.println("[Feeder] Dibatalkan: Stok pakan di tabung habis/kritis berdasarkan sensor ultrasonik!");
+      return;
+    }
+    Serial.printf("[Feeder] PERINGATAN: Stok pakan rendah (%.1f%%), tetap menjalankan perintah manual.\n", foodLevelPercent);
   }
 
   // Pengaman hardware: pastikan ada jeda minimal 5 jam antar pemberian pakan jika bukan bypass
@@ -292,30 +335,58 @@ void triggerFeederAction(uint32_t now, uint32_t durationMs, const char* reason, 
     return;
   }
 
-  // Validasi batas aman durasi: minimal 500 ms (0.5 detik), maksimal 30000 ms (30 detik)
+  // Validasi batas aman durasi & jumlah siklus gerakan servo
   if (durationMs == 0) durationMs = DEFAULT_SERVO_OPEN_MS;
   if (durationMs < 500) durationMs = 500;
   if (durationMs > 30000) durationMs = 30000;
+  if (cycles == 0 || cycles > 10) cycles = SERVO_CYCLES_COUNT;
+
+  if (!feeder.attached()) {
+    feeder.setPeriodHertz(50);
+    feeder.attach(PIN_SERVO, 500, 2400);
+  }
 
   currentFeedDurationMs = durationMs;
-  feedStartedAt = millis(); // Catat waktu tepat saat motor servo mulai membuka
+  feedCycleTarget = cycles;
+  feedCycleCurrent = 1;
+  servoIsOpen = true;
+  feedStartedAt = millis(); // Catat waktu tepat saat gerakan pertama servo dimulai
+  servoStepAt = feedStartedAt;
   feeding = true;
 
-  Serial.printf("[Feeder] >>> MEMBUKA KATUP SERVO (%s) selama %lu ms (%.2f detik)... <<<\n", 
-                reason, currentFeedDurationMs, currentFeedDurationMs / 1000.0f);
+  Serial.printf("[Feeder] >>> MEMULAI GERAKAN SERVO %u KALI (%s) - Gerakan 1/%u (BUKA)... <<<\n",
+                feedCycleTarget, reason, feedCycleTarget);
   feeder.write(SERVO_OPEN_DEG);
 }
 
 void updateFeeder(uint32_t now) {
-  // Menutup corong jika durasi terbuka sudah terpenuhi secara presisi
+  // Menjalankan siklus gerakan buka-tutup servo sebanyak feedCycleTarget kali secara non-blocking
   if (feeding) {
-    if (now - feedStartedAt >= currentFeedDurationMs) {
-      feeder.write(SERVO_CLOSED_DEG);
-      feeding = false;
-      lastFeedAt = now;
-      uint32_t actualDuration = now - feedStartedAt;
-      Serial.printf("[Feeder] >>> SELESAI: Corong servo ditutup kembali tepat setelah %lu ms (%.2f detik). <<<\n", 
-                    actualDuration, actualDuration / 1000.0f);
+    if (now < servoStepAt) return; // Cegah underflow unsigned jika trigger berasal dari siklus loop yang sama
+
+    if (servoIsOpen) {
+      if (now - servoStepAt >= SERVO_STEP_OPEN_MS) {
+        feeder.write(SERVO_CLOSED_DEG);
+        servoIsOpen = false;
+        servoStepAt = now;
+        Serial.printf("[Feeder] Gerakan %u/%u (TUTUP)\n", feedCycleCurrent, feedCycleTarget);
+      }
+    } else {
+      if (now - servoStepAt >= SERVO_STEP_CLOSE_MS) {
+        if (feedCycleCurrent < feedCycleTarget) {
+          feedCycleCurrent++;
+          servoIsOpen = true;
+          servoStepAt = now;
+          feeder.write(SERVO_OPEN_DEG);
+          Serial.printf("[Feeder] Gerakan %u/%u (BUKA)...\n", feedCycleCurrent, feedCycleTarget);
+        } else {
+          feeding = false;
+          lastFeedAt = now;
+          uint32_t actualDuration = now - feedStartedAt;
+          Serial.printf("[Feeder] >>> SELESAI: Servo telah bergerak %u kali dan kembali tertutup (total %lu ms / %.2f detik). <<<\n",
+                        feedCycleTarget, actualDuration, actualDuration / 1000.0f);
+        }
+      }
     }
     return;
   }
@@ -372,8 +443,8 @@ void uploadTelemetryToFirebase() {
     }
     body += "\"kekeruhan\":" + String((int)turbidityNtu) + ",";
     body += "\"turbidityAdc\":" + String(turbidityAdc, 0) + ",";
-    body += "\"sisa_pakan\":" + String(isfinite(stockGrams) ? stockGrams : 850.0f, 1) + ",";
-    body += "\"stockGrams\":" + String(isfinite(stockGrams) ? stockGrams : 850.0f, 1) + ",";
+    body += "\"sisa_pakan\":" + String(isfinite(stockGrams) ? stockGrams : HOPPER_MAX_GRAMS, 1) + ",";
+    body += "\"stockGrams\":" + String(isfinite(stockGrams) ? stockGrams : HOPPER_MAX_GRAMS, 1) + ",";
     body += "\"food_distance_cm\":" + String(isfinite(foodDistanceCm) ? foodDistanceCm : -1.0f, 1) + ",";
     body += "\"food_level_percent\":" + String(isfinite(foodLevelPercent) ? foodLevelPercent : 0.0f, 1) + ",";
     body += "\"sugenoDecision\":\"" + sugenoDecision + "\",";
@@ -564,20 +635,36 @@ void checkFirebaseFeedTrigger() {
           targetDurationMs = DEFAULT_SERVO_OPEN_MS;
         }
 
-        Serial.printf("[Feeder] Durasi servo ditentukan: %lu ms (%.2f detik).\n", 
-                      targetDurationMs, targetDurationMs / 1000.0f);
+        long reqCycles = parseJsonInt(payload, "servo_cycles");
+        uint8_t targetCycles = (reqCycles >= SERVO_CYCLES_COUNT && reqCycles <= 10) ? (uint8_t)reqCycles : SERVO_CYCLES_COUNT;
+
+        Serial.printf("[Feeder] Perintah servo diterima: %u kali gerakan (estimasi %lu ms).\n",
+                      targetCycles, (uint32_t)targetCycles * (SERVO_STEP_OPEN_MS + SERVO_STEP_CLOSE_MS));
 
         // Reset trigger di Firebase terlebih dahulu agar tidak memicu pakan berulang
         http.end();
-        if (http.begin(client, url)) {
-          http.addHeader("Content-Type", "application/json");
-          http.PATCH("{\"trigger_feed\":false,\"dispense_gram\":0,\"duration_sec\":0,\"duration_ms\":0}");
-          Serial.println("[Firebase] Trigger pakan berhasil di-reset ke false.");
+        client.stop();
+
+        WiFiClientSecure patchClient;
+        if (FIREBASE_ROOT_CA != nullptr && strlen(FIREBASE_ROOT_CA) > 0) {
+          patchClient.setCACert(FIREBASE_ROOT_CA);
+        } else {
+          patchClient.setInsecure();
+        }
+        HTTPClient patchHttp;
+        patchHttp.setTimeout(4000);
+        if (patchHttp.begin(patchClient, url)) {
+          patchHttp.addHeader("Content-Type", "application/json");
+          int patchCode = patchHttp.PATCH("{\"trigger_feed\":false,\"dispense_gram\":0,\"duration_sec\":0,\"duration_ms\":0,\"servo_cycles\":0}");
+          patchHttp.end();
+          patchClient.stop();
+          Serial.printf("[Firebase] Trigger pakan di-reset ke false (HTTP %d).\n", patchCode);
         }
 
-        // BUKA SERVO SETELAH URUSAN JARINGAN SELESAI
+        // GERAKKAN SERVO SETELAH URUSAN JARINGAN SELESAI
         // Dengan demikian waktu aktuasi servo murni dan akurat tanpa terpotong delay HTTP!
-        triggerFeederAction(millis(), targetDurationMs, "Web Dashboard Trigger", true);
+        triggerFeederAction(millis(), targetDurationMs, "Web Dashboard Trigger", true, targetCycles);
+        return;
       }
     }
     http.end();
@@ -600,8 +687,8 @@ void handleLocalGetData() {
   }
   json += "\"kekeruhan\":" + String((int)turbidityNtu) + ",";
   json += "\"turbidityAdc\":" + String(turbidityAdc, 0) + ",";
-  json += "\"sisa_pakan\":" + String(isfinite(stockGrams) ? stockGrams : 850.0f, 1) + ",";
-  json += "\"stockGrams\":" + String(isfinite(stockGrams) ? stockGrams : 850.0f, 1) + ",";
+  json += "\"sisa_pakan\":" + String(isfinite(stockGrams) ? stockGrams : HOPPER_MAX_GRAMS, 1) + ",";
+  json += "\"stockGrams\":" + String(isfinite(stockGrams) ? stockGrams : HOPPER_MAX_GRAMS, 1) + ",";
   json += "\"food_distance_cm\":" + String(isfinite(foodDistanceCm) ? foodDistanceCm : -1.0f, 1) + ",";
   json += "\"food_level_percent\":" + String(isfinite(foodLevelPercent) ? foodLevelPercent : 0.0f, 1) + ",";
   json += "\"sugenoDecision\":\"" + sugenoDecision + "\",";
@@ -629,7 +716,239 @@ void handleLocalFeed() {
 }
 
 // ==============================================================================
-// 10. SETUP & LOOP UTAMA
+// 10. ANIMASI IKAN OLED SSD1306 (I2C 128x64, TASK TERPISAH AGAR BEBAS STUTTER)
+// ==============================================================================
+const uint8_t FISH_FRAME_UP[] PROGMEM = {
+  0x00, 0x3C, 0x00,
+  0x60, 0x7E, 0x00,
+  0x70, 0xFF, 0x80,
+  0x38, 0xFF, 0xC0,
+  0x1D, 0xFE, 0x60,
+  0x0F, 0xFF, 0xF0,
+  0x07, 0xFF, 0xF0,
+  0x03, 0xFF, 0xE0,
+  0x01, 0xFF, 0xC0,
+  0x00, 0xFF, 0x80,
+  0x00, 0x7E, 0x00,
+  0x00, 0x38, 0x00
+};
+
+const uint8_t FISH_FRAME_MID[] PROGMEM = {
+  0x00, 0x3C, 0x00,
+  0x00, 0x7E, 0x00,
+  0x40, 0xFF, 0x80,
+  0x61, 0xFF, 0xC0,
+  0x3B, 0xFE, 0x60,
+  0x1F, 0xFF, 0xF0,
+  0x1F, 0xFF, 0xF0,
+  0x3B, 0xFF, 0xE0,
+  0x61, 0xFF, 0xC0,
+  0x40, 0xFF, 0x80,
+  0x00, 0x7E, 0x00,
+  0x00, 0x38, 0x00
+};
+
+const uint8_t FISH_FRAME_DOWN[] PROGMEM = {
+  0x00, 0x1E, 0x00,
+  0x00, 0x7E, 0x00,
+  0x00, 0xFF, 0x80,
+  0x01, 0xFF, 0xC0,
+  0x03, 0xFE, 0x60,
+  0x07, 0xFF, 0xE0,
+  0x0F, 0xFF, 0xF0,
+  0x1D, 0xFF, 0xE0,
+  0x38, 0xFF, 0xC0,
+  0x70, 0xFF, 0x80,
+  0x60, 0x7E, 0x00,
+  0x00, 0x38, 0x00
+};
+
+// Frame mulut ikan terbuka lebar saat menyantap pakan
+const uint8_t FISH_FRAME_EAT_OPEN[] PROGMEM = {
+  0x00, 0x3C, 0x00,
+  0x00, 0x7E, 0x00,
+  0x40, 0xFF, 0x80,
+  0x61, 0xFF, 0xC0,
+  0x3B, 0xFE, 0x40,
+  0x1F, 0xFF, 0x00,
+  0x1F, 0xFF, 0x00,
+  0x3B, 0xFF, 0xC0,
+  0x61, 0xFF, 0xC0,
+  0x40, 0xFF, 0x80,
+  0x00, 0x7E, 0x00,
+  0x00, 0x38, 0x00
+};
+
+// Kurva ayunan vertikal 16-langkah (±5 px) & dorongan gerak ekor yang halus
+const int8_t  SWIM_BOB_Y[16]  = {0, 2, 3, 4, 5, 4, 3, 2, 0, -2, -3, -4, -5, -4, -3, -2};
+const uint8_t SWIM_STEP_X[4]  = {2, 2, 3, 1};
+const uint8_t* const FISH_FRAMES[4] = {
+  FISH_FRAME_UP, FISH_FRAME_MID, FISH_FRAME_DOWN, FISH_FRAME_MID
+};
+
+uint8_t detectOledI2CAddress() {
+  const uint8_t candidates[] = {0x3C, 0x3D};
+  for (uint8_t addr : candidates) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0) {
+      return addr;
+    }
+  }
+  return 0;
+}
+
+void renderFishAnimation() {
+  if (!oledAvailable) return;
+
+  display.clearDisplay();
+
+  // Gelombang permukaan air bergerak halus di bagian atas
+  for (int16_t x = -10; x < OLED_WIDTH; x += 10) {
+    int16_t wx = x + ((fishAnimStep * 2) % 10);
+    int16_t waveY = 8 + (((x / 10 + (fishAnimStep / 2)) % 2 == 0) ? 0 : 1);
+    display.drawLine(wx, waveY, wx + 6, waveY, SSD1306_WHITE);
+  }
+
+  const bool isFeedingNow = feeding;
+  int16_t fishY = 28 + SWIM_BOB_Y[fishAnimStep % 16];
+
+  if (isFeedingNow) {
+    // Gambar butiran pakan jatuh dari atas menuju mulut ikan
+    bool pelletNearMouth = false;
+    int16_t mouthX = fishPosX + FISH_BMP_WIDTH - 2;
+    int16_t mouthY = fishY + 6;
+
+    for (uint8_t i = 0; i < PELLET_COUNT; i++) {
+      display.fillCircle(pelletX[i], pelletY[i], 1, SSD1306_WHITE);
+      if (abs(pelletX[i] - mouthX) <= 10 && abs(pelletY[i] - mouthY) <= 8) {
+        pelletNearMouth = true;
+      }
+    }
+
+    // Pilih frame mulut terbuka saat menyambar pakan, atau kibasan ekor cepat
+    const uint8_t* frame = (pelletNearMouth || (fishAnimStep % 4 < 2))
+                           ? FISH_FRAME_EAT_OPEN
+                           : FISH_FRAMES[(fishAnimStep / 2) % 4];
+    display.drawBitmap(fishPosX, fishY, frame, FISH_BMP_WIDTH, FISH_BMP_HEIGHT, SSD1306_WHITE);
+
+    // Efek percikan kecil saat pakan berhasil dimakan
+    if (biteFlashTicks > 0) {
+      display.drawPixel(mouthX + 4, mouthY - 3, SSD1306_WHITE);
+      display.drawPixel(mouthX + 6, mouthY, SSD1306_WHITE);
+      display.drawPixel(mouthX + 4, mouthY + 3, SSD1306_WHITE);
+    }
+  } else {
+    // Mode berenang normal
+    const uint8_t* frame = FISH_FRAMES[(fishAnimStep / 2) % 4];
+    display.drawBitmap(fishPosX, fishY, frame, FISH_BMP_WIDTH, FISH_BMP_HEIGHT, SSD1306_WHITE);
+
+    // Tiga gelembung udara naik halus dengan goyangan horizontal
+    int16_t bubbleBaseX = fishPosX + FISH_BMP_WIDTH + 2;
+    if (bubbleBaseX >= 0 && bubbleBaseX < OLED_WIDTH - 6) {
+      int8_t wobble = ((fishAnimStep / 2) % 2 == 0) ? 1 : -1;
+      int16_t b1Y = fishY + 4 - ((fishAnimStep % 8) * 2);
+      int16_t b2Y = fishY - 1 - (((fishAnimStep + 3) % 8) * 2);
+      int16_t b3Y = fishY - 6 - (((fishAnimStep + 6) % 8) * 2);
+      if (b1Y > 11) display.drawCircle(bubbleBaseX + wobble, b1Y, 1, SSD1306_WHITE);
+      if (b2Y > 11) display.drawCircle(bubbleBaseX + 3 - wobble, b2Y, 1, SSD1306_WHITE);
+      if (b3Y > 11) display.drawCircle(bubbleBaseX + 5 + wobble, b3Y, 2, SSD1306_WHITE);
+    }
+  }
+
+  display.display();
+}
+
+void oledAnimTask(void* pvParameters) {
+  (void)pvParameters;
+  for (;;) {
+    if (oledAvailable) {
+      if (feeding) {
+        // Arahkan ikan mendekati area jatuhnya pakan (sekitar x = 58..64)
+        const int16_t feedZoneX = 58;
+        if (fishPosX < feedZoneX - 2) {
+          fishPosX += 4;
+        } else if (fishPosX > feedZoneX + 4) {
+          fishPosX -= 3;
+        } else {
+          // Gerak maju-mundur kecil saat menyambar pakan
+          fishPosX += ((fishAnimStep % 4 < 2) ? 1 : -1);
+        }
+
+        if (biteFlashTicks > 0) biteFlashTicks--;
+
+        int16_t fishY = 28 + SWIM_BOB_Y[fishAnimStep % 16];
+        int16_t mouthX = fishPosX + FISH_BMP_WIDTH - 2;
+        int16_t mouthY = fishY + 6;
+
+        // Gerakkan butiran pakan jatuh ke bawah
+        for (uint8_t i = 0; i < PELLET_COUNT; i++) {
+          pelletY[i] += 2 + (i % 2);
+          // Jika pakan masuk ke mulut ikan atau melewati dasar, reset ke atas
+          bool eaten = (abs(pelletX[i] - mouthX) <= 7 && abs(pelletY[i] - mouthY) <= 6);
+          if (eaten) {
+            biteFlashTicks = 3;
+          }
+          if (eaten || pelletY[i] > OLED_HEIGHT - 4) {
+            pelletY[i] = 2 + (i * 3);
+            pelletX[i] = 80 + ((fishAnimStep * 5 + i * 7) % 20);
+          }
+        }
+      } else {
+        // Berenang normal melintasi layar
+        fishPosX += SWIM_STEP_X[(fishAnimStep / 2) % 4];
+        if (fishPosX > OLED_WIDTH) {
+          fishPosX = -FISH_BMP_WIDTH;
+        }
+      }
+
+      fishAnimStep = (fishAnimStep + 1) % 16;
+      renderFishAnimation();
+    }
+    vTaskDelay(pdMS_TO_TICKS(OLED_ANIM_INTERVAL_MS));
+  }
+}
+
+void initOled() {
+  Wire.begin(PIN_OLED_SDA, PIN_OLED_SCL);
+  Wire.setClock(400000); // I2C Fast Mode 400 kHz agar transfer frame cepat (~20 ms)
+
+  uint8_t detectedAddr = detectOledI2CAddress();
+  if (detectedAddr == 0) {
+    oledAvailable = false;
+    Serial.println("[OLED] PERINGATAN: Modul OLED I2C tidak terdeteksi di alamat 0x3C maupun 0x3D.");
+    Serial.println("[OLED] Pastikan SDA->GPIO 21, SCL->GPIO 22, VCC->3.3V, GND->GND. Sistem tetap berjalan tanpa OLED.");
+    return;
+  }
+
+  oledAddress = detectedAddr;
+  if (!display.begin(SSD1306_SWITCHCAPVCC, oledAddress)) {
+    oledAvailable = false;
+    Serial.printf("[OLED] Gagal menginisialisasi SSD1306 pada alamat 0x%02X.\n", oledAddress);
+    return;
+  }
+
+  oledAvailable = true;
+  Serial.printf("[OLED] SSD1306 128x64 (Animasi Ikan Halus FreeRTOS) aktif pada alamat I2C 0x%02X (SDA: GPIO %d, SCL: GPIO %d).\n",
+                oledAddress, PIN_OLED_SDA, PIN_OLED_SCL);
+
+  fishPosX = 16;
+  fishAnimStep = 0;
+  renderFishAnimation();
+
+  // Jalankan animasi di Core 0 agar tidak pernah tersendat saat Core 1 melakukan request HTTPS Firebase
+  xTaskCreatePinnedToCore(
+    oledAnimTask,
+    "OLEDAnimTask",
+    4096,
+    nullptr,
+    1,
+    &oledTaskHandle,
+    0
+  );
+}
+
+// ==============================================================================
+// 11. SETUP & LOOP UTAMA
 // ==============================================================================
 void setup() {
   Serial.begin(115200);
@@ -677,8 +996,12 @@ void setup() {
   feeder.attach(PIN_SERVO, 500, 2400);
   feeder.write(SERVO_CLOSED_DEG);
 
-  // 4. Koneksi WiFi
+  // 4. Inisialisasi OLED Display I2C 0.96" (SSD1306)
+  initOled();
+
+  // 5. Koneksi WiFi
   WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   Serial.printf("Menghubungkan ke Wi-Fi: %s", WIFI_SSID);
 
@@ -698,7 +1021,7 @@ void setup() {
     Serial.println("\nWiFi belum terhubung. Melanjutkan dalam mode offline.");
   }
 
-  // 5. Daftarkan route HTTP server lokal
+  // 6. Daftarkan route HTTP server lokal
   localServer.on("/data", HTTP_GET, handleLocalGetData);
   localServer.on("/feed", HTTP_GET, handleLocalFeed);
   localServer.begin();
@@ -712,7 +1035,7 @@ void loop() {
   localServer.handleClient();
 
   // 2. PRIORITAS UTAMA: Perbarui kondisi motor servo secara real-time per siklus loop
-  updateFeeder(now);
+  updateFeeder(millis());
 
   // Jika motor servo sedang aktif membuka katup pakan:
   // JANGAN jalankan network request HTTPS Firebase yang memblokir CPU agar durasi pembukaan servo 100% presisi!
@@ -741,6 +1064,10 @@ void loop() {
   if (now - lastCheckTriggerAt >= 1000UL) {
     lastCheckTriggerAt = now;
     checkFirebaseFeedTrigger();
+    if (feeding) {
+      delay(5);
+      return;
+    }
   }
 
   // 5. Upload data sensor ke Firebase setiap 4 detik (cepat sinkron ke website)
