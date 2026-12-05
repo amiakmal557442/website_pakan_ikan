@@ -374,6 +374,7 @@ let lastWaterLogTime = 0;
 // ========================================================
 document.addEventListener('DOMContentLoaded', () => {
   initThemeToggle();
+  initNavigationDrawer();
   initIntroSplash();
   initDateTime();
   initFeedChartTabs();
@@ -385,6 +386,125 @@ document.addEventListener('DOMContentLoaded', () => {
   initEventListeners();
   startSensorMonitoring();
 });
+
+// ========================================================
+// 3B. NAVIGATION DRAWER (MENU KIRI) & PERPINDAHAN HALAMAN
+// ========================================================
+function openDrawer() {
+  const navDrawer = document.getElementById('navDrawer');
+  const drawerBackdrop = document.getElementById('drawerBackdrop');
+  const btnOpenDrawer = document.getElementById('btnOpenDrawer');
+  if (navDrawer) {
+    navDrawer.classList.add('open');
+    navDrawer.setAttribute('aria-hidden', 'false');
+  }
+  if (drawerBackdrop) {
+    drawerBackdrop.classList.add('open');
+    drawerBackdrop.setAttribute('aria-hidden', 'false');
+  }
+  if (btnOpenDrawer) {
+    btnOpenDrawer.setAttribute('aria-expanded', 'true');
+  }
+  document.body.style.overflow = 'hidden';
+}
+
+function closeDrawer() {
+  const navDrawer = document.getElementById('navDrawer');
+  const drawerBackdrop = document.getElementById('drawerBackdrop');
+  const btnOpenDrawer = document.getElementById('btnOpenDrawer');
+  if (navDrawer) {
+    navDrawer.classList.remove('open');
+    navDrawer.setAttribute('aria-hidden', 'true');
+  }
+  if (drawerBackdrop) {
+    drawerBackdrop.classList.remove('open');
+    drawerBackdrop.setAttribute('aria-hidden', 'true');
+  }
+  if (btnOpenDrawer) {
+    btnOpenDrawer.setAttribute('aria-expanded', 'false');
+  }
+  document.body.style.overflow = '';
+}
+
+function switchView(viewName) {
+  const views = document.querySelectorAll('.app-view');
+  const navItems = document.querySelectorAll('.drawer-nav-item[data-nav-view]');
+  let matched = false;
+
+  views.forEach(view => {
+    if (view.dataset.view === viewName) {
+      view.classList.add('active');
+      matched = true;
+    } else {
+      view.classList.remove('active');
+    }
+  });
+
+  if (!matched && views.length > 0) {
+    views[0].classList.add('active');
+    viewName = views[0].dataset.view || 'dashboard';
+  }
+
+  navItems.forEach(item => {
+    item.classList.toggle('active', item.dataset.navView === viewName);
+  });
+
+  if (viewName === 'feed-chart' && typeof renderFeedChart === 'function') {
+    renderFeedChart();
+  } else if (viewName === 'water-report' && typeof renderWaterTextSummary === 'function') {
+    renderWaterTextSummary();
+  }
+
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function initNavigationDrawer() {
+  const btnOpenDrawer = document.getElementById('btnOpenDrawer');
+  const btnCloseDrawer = document.getElementById('btnCloseDrawer');
+  const drawerBackdrop = document.getElementById('drawerBackdrop');
+  const brandHomeBtn = document.getElementById('brandHomeBtn');
+  const drawerBtnIotGuide = document.getElementById('drawerBtnIotGuide');
+  const drawerBtnSettings = document.getElementById('drawerBtnSettings');
+
+  if (btnOpenDrawer) {
+    btnOpenDrawer.addEventListener('click', openDrawer);
+  }
+  if (btnCloseDrawer) {
+    btnCloseDrawer.addEventListener('click', closeDrawer);
+  }
+  if (drawerBackdrop) {
+    drawerBackdrop.addEventListener('click', closeDrawer);
+  }
+  if (brandHomeBtn) {
+    brandHomeBtn.addEventListener('click', () => {
+      switchView('dashboard');
+      closeDrawer();
+    });
+  }
+
+  document.querySelectorAll('[data-nav-view]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetView = btn.dataset.navView;
+      if (targetView) {
+        switchView(targetView);
+        closeDrawer();
+      }
+    });
+  });
+
+  if (drawerBtnIotGuide) {
+    drawerBtnIotGuide.addEventListener('click', () => {
+      closeDrawer();
+      if (typeof openIotGuideModal === 'function') openIotGuideModal();
+    });
+  }
+  if (drawerBtnSettings) {
+    drawerBtnSettings.addEventListener('click', () => {
+      closeDrawer();
+      if (typeof openSettingsModal === 'function') openSettingsModal();
+    });
+  }
+}
 
 // ========================================================
 // 4. LAYAR INTRO / SPLASH SCREEN
@@ -1820,9 +1940,10 @@ function initEventListeners() {
     });
   }
 
-  // Tombol Escape di keyboard untuk menutup modal
+  // Tombol Escape di keyboard untuk menutup drawer dan modal
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      closeDrawer();
       closeFishModal();
       closeIotGuideModal();
       closeSettingsModal();
