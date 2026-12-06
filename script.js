@@ -47,9 +47,9 @@ const DEFAULT_STATE = {
   // Jeda Pakan Manual (Cooldown 5 Jam)
   lastManualFeedTimestamp: 0,
 
-  // Kapasitas Tabung Pakan
-  storageCapacity: 1000, // gram
-  storageRemaining: 850, // gram
+  // Kapasitas Tabung Pakan (tinggi 15,5 cm, diameter 9 cm, kapasitas penuh ~500g)
+  storageCapacity: 500, // gram
+  storageRemaining: 425, // gram
 
   // Pakan Hari Ini
   feedDate: getTodayDateKey(),
@@ -166,6 +166,7 @@ function loadState() {
         merged.feedCountToday = 0;
         merged.feedManualToday = 0;
       }
+      merged.storageCapacity = DEFAULT_STATE.storageCapacity;
       merged.feedToday = Math.max(0, Number(merged.feedToday) || 0);
       merged.feedCountToday = Math.max(0, Number(merged.feedCountToday) || 0);
       merged.feedManualToday = Math.max(0, Number(merged.feedManualToday) || 0);
@@ -251,7 +252,6 @@ const connectionBadgeEl = document.getElementById('connectionBadge');
 const connectionTextEl = document.getElementById('connectionText');
 
 // Kontrol Pakan Cepat
-const feedPresetBtns = document.querySelectorAll('.feed-preset-btn');
 const btnDispenseFeed = document.getElementById('btnDispenseFeed');
 const feedActionProgress = document.getElementById('feedActionProgress');
 const feedActionStatusText = document.getElementById('feedActionStatusText');
@@ -729,7 +729,7 @@ function renderFeedMetrics() {
   feedTodayBarEl.style.width = `${percentToday}%`;
 
   // Sisa di Tabung Dispenser (Sensor Ultrasonik HC-SR04)
-  // Kalibrasi tabung: 4 cm = 100% penuh (~850g), 25 cm = 0% kosong
+  // Kalibrasi tabung: 2,1 cm = 100% penuh (~500g), 10,16 cm = 0% kosong (10,0 cm = ~2%)
   const distCm = (appState.foodDistanceCm !== undefined && appState.foodDistanceCm !== null && !isNaN(appState.foodDistanceCm)) 
     ? parseFloat(appState.foodDistanceCm) : 5.0;
   
@@ -737,13 +737,13 @@ function renderFeedMetrics() {
   if (appState.foodLevelPercent !== undefined && appState.foodLevelPercent !== null && !isNaN(appState.foodLevelPercent)) {
     storagePercent = Math.max(0, Math.min(100, Math.round(appState.foodLevelPercent)));
   } else {
-    // Formula otomatis dari jarak pantul sensor jika persen belum ada: 4 cm -> 100%, 25 cm -> 0%
-    const calculatedPct = ((25.0 - distCm) / (25.0 - 4.0)) * 100;
+    // Formula otomatis dari jarak pantul sensor jika persen belum ada: 2,1 cm -> 100%, 10,16 cm -> 0%
+    const calculatedPct = ((10.16 - distCm) / (10.16 - 2.1)) * 100;
     storagePercent = Math.max(0, Math.min(100, Math.round(calculatedPct)));
   }
 
   // Estimasi gram otomatis langsung disinkronkan ke storageRemaining dari sensor ultrasonik
-  const estGrams = Math.round((storagePercent / 100) * (appState.storageCapacity || 850));
+  const estGrams = Math.round((storagePercent / 100) * (appState.storageCapacity || 500));
   appState.storageRemaining = estGrams;
   appState.foodLevelPercent = storagePercent;
 
@@ -760,7 +760,7 @@ function renderFeedMetrics() {
 
   if (storagePercent <= 15) {
     storageStatusEl.className = 'status-pill status-alert';
-    storageStatusEl.textContent = distCm > 25.0 ? `Tabung Kosong (${storagePercent}%)` : `Kritis (${storagePercent}%) - Segera Isi`;
+    storageStatusEl.textContent = distCm >= 10.16 ? `Tabung Kosong (${storagePercent}%)` : `Kritis (${storagePercent}%) - Segera Isi`;
     storageBarEl.style.backgroundColor = '#dc2626';
   } else if (storagePercent <= 30) {
     storageStatusEl.className = 'status-pill status-warn';
@@ -872,12 +872,15 @@ async function dispenseFeed(grams, source = 'Manual') {
   }
 
   const durationSec = grams >= 5 ? grams / 10 : grams;
-  const durationMs = Math.round(durationSec * 1000);
+  const durationMs = source === 'Manual' ? 3600 : Math.round(durationSec * 1000);
+  const servoCycles = 3;
 
   // Tampilkan loading / status servo
   feedActionProgress.style.display = 'flex';
   btnDispenseFeed.disabled = true;
-  feedActionStatusText.textContent = `Membuka katup pakan (${formatFeedDuration(grams)}, ${source})...`;
+  feedActionStatusText.textContent = source === 'Manual'
+    ? 'Menggerakkan servo 3 kali mengeluarkan pakan...'
+    : `Membuka katup pakan (${formatFeedDuration(grams)}, ${source})...`;
 
   let success = false;
 
@@ -904,7 +907,8 @@ async function dispenseFeed(grams, source = 'Manual') {
               grams: grams,
               source: source,
               duration_sec: durationSec,
-              duration_ms: durationMs
+              duration_ms: durationMs,
+              servo_cycles: servoCycles
             })
           });
           if (response.ok) {
@@ -928,6 +932,7 @@ async function dispenseFeed(grams, source = 'Manual') {
             dispense_gram: grams,
             duration_sec: durationSec,
             duration_ms: durationMs,
+            servo_cycles: servoCycles,
             source: source,
             requested_at: new Date().toISOString(),
             last_feed_time: new Date().toLocaleTimeString('id-ID')
@@ -993,7 +998,7 @@ async function dispenseFeed(grams, source = 'Manual') {
     // Hitung pengurangan di tabung & penambahan hari ini
     appState.storageRemaining = Math.max(0, appState.storageRemaining - grams);
     appState.foodLevelPercent = Math.min(100, Math.max(0, Math.round((appState.storageRemaining / appState.storageCapacity) * 100)));
-    appState.foodDistanceCm = Math.min(25.0, 25.0 - (appState.foodLevelPercent / 100.0) * (25.0 - 4.0));
+    appState.foodDistanceCm = Math.min(10.16, 10.16 - (appState.foodLevelPercent / 100.0) * (10.16 - 2.1));
     appState.feedToday = Math.max(0, Number(appState.feedToday) || 0) + grams;
     appState.feedCountToday = Math.max(0, Number(appState.feedCountToday) || 0) + 1;
     if (source === 'Manual') {
@@ -1009,9 +1014,13 @@ async function dispenseFeed(grams, source = 'Manual') {
     renderFeedMetrics();
     renderWaterTextSummary();
 
-    feedActionStatusText.textContent = `Servo membuka katup (${formatFeedDuration(grams)})...`;
+    feedActionStatusText.textContent = source === 'Manual'
+      ? 'Servo bergerak 3 kali mengeluarkan pakan...'
+      : `Servo membuka katup (${formatFeedDuration(grams)})...`;
     setTimeout(() => {
-      feedActionStatusText.textContent = `Berhasil! Pakan selesai dituangkan (${formatFeedDuration(grams)}).`;
+      feedActionStatusText.textContent = source === 'Manual'
+        ? 'Berhasil! Servo selesai bergerak 3 kali.'
+        : `Berhasil! Pakan selesai dituangkan (${formatFeedDuration(grams)}).`;
       setTimeout(() => {
         feedActionProgress.style.display = 'none';
         updateFeedButtonCooldownUI();
@@ -1389,9 +1398,9 @@ function renderWaterTextSummary() {
   if (waterUltrasonicSummaryText) {
     const dist = (appState.foodDistanceCm !== null && appState.foodDistanceCm !== undefined && !isNaN(appState.foodDistanceCm)) ? parseFloat(appState.foodDistanceCm) : 5.0;
     const pct = (appState.foodLevelPercent !== null && appState.foodLevelPercent !== undefined && !isNaN(appState.foodLevelPercent)) ? parseFloat(appState.foodLevelPercent) : 85;
-    const g = Math.round((pct / 100) * 850);
+    const g = Math.round((pct / 100) * (appState.storageCapacity || 500));
     let note = 'Stok Pakan Siap & Aman';
-    if (pct <= 8) note = '<span style="color:#dc2626; font-weight:700;">Stok Pakan Kritis / Habis!</span>';
+    if (pct <= 7) note = '<span style="color:#dc2626; font-weight:700;">Stok Pakan Kritis / Habis!</span>';
     else if (pct <= 30) note = '<span style="color:#d97706; font-weight:700;">Stok Menipis</span>';
     waterUltrasonicSummaryText.innerHTML = `<strong>Jarak ${dist.toFixed(1)} cm (${Math.round(pct)}%)</strong> — ${note} (~${g} gr)`;
   }
@@ -1400,7 +1409,7 @@ function renderWaterTextSummary() {
     const score = (appState.sugenoScore !== null && appState.sugenoScore !== undefined && !isNaN(appState.sugenoScore)) ? parseFloat(appState.sugenoScore) : 0.88;
     let decision = appState.sugenoDecision || '';
     if (!decision) {
-      if (appState.foodLevelPercent !== undefined && appState.foodLevelPercent <= 8) {
+      if (appState.foodLevelPercent !== undefined && appState.foodLevelPercent <= 7) {
         decision = 'Pakan Habis / Kritis (Proteksi Katup)';
       } else if (score >= 0.70) {
         decision = 'Sangat Layak (Kondisi Kolam Prima)';
@@ -1537,7 +1546,7 @@ function startSensorMonitoring() {
                   suhu: parseSuhu(rawData.suhu !== undefined ? rawData.suhu : rawData.temperatureC),
                   kekeruhan: (rawData.kekeruhan !== undefined && rawData.kekeruhan !== null) ? Number(rawData.kekeruhan) : 18,
                   turbidityAdc: rawData.turbidityAdc !== undefined ? Number(rawData.turbidityAdc) : null,
-                  sisa_pakan: (rawData.sisa_pakan !== undefined && rawData.sisa_pakan !== null) ? Number(rawData.sisa_pakan) : (rawData.stockGrams !== undefined ? Number(rawData.stockGrams) : 850),
+                  sisa_pakan: (rawData.sisa_pakan !== undefined && rawData.sisa_pakan !== null) ? Number(rawData.sisa_pakan) : (rawData.stockGrams !== undefined ? Number(rawData.stockGrams) : 500),
                   food_distance_cm: (rawData.food_distance_cm !== undefined && rawData.food_distance_cm !== null) ? Number(rawData.food_distance_cm) : null,
                   food_level_percent: (rawData.food_level_percent !== undefined && rawData.food_level_percent !== null) ? Number(rawData.food_level_percent) : null,
                   sugenoDecision: rawData.sugenoDecision || null,
@@ -1727,15 +1736,6 @@ function updateConnectionBadge(isOnline = true, timeNote = null) {
 // 12. EVENT LISTENERS
 // ========================================================
 function initEventListeners() {
-  // Preset Porsi Pakan
-  feedPresetBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      feedPresetBtns.forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      selectedFeedGrams = parseInt(btn.dataset.grams);
-    });
-  });
-
   // Tombol Keluarkan Pakan Manual
   btnDispenseFeed.addEventListener('click', () => {
     if (isFeedOnCooldown()) {
