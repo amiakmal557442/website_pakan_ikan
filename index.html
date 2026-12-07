@@ -588,7 +588,6 @@
             <!-- Rangkuman Status Teks Terkini -->
             <div class="water-text-summary-box">
               <div class="summary-status-header">
-                <span class="status-indicator-dot online" id="waterSummaryDot"></span>
                 <h4 id="waterStatusSummaryTitle">Kondisi Air Kolam Sangat Baik</h4>
               </div>
               <p class="summary-status-desc" id="waterStatusSummaryDesc">
@@ -599,64 +598,75 @@
               <!-- Poin-poin Parameter Teks -->
               <div class="water-key-points">
                 <div class="key-point-item">
-                  <span class="point-icon" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"></path>
-                    </svg>
-                  </span>
-                  <div>
+                  <div class="kp-head">
                     <span class="point-label">Suhu Air Terkini</span>
-                    <span class="point-text" id="waterTempSummaryText"><strong>28.5 °C</strong> — Normal &amp; Sesuai
-                      Standar (26 - 30 °C)</span>
+                    <span class="point-icon" aria-hidden="true">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"></path>
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="point-text" id="waterTempSummaryText">
+                    <span class="kp-value">28.5 °C</span>
+                    <span class="kp-note">Normal &amp; Sesuai Standar (26 - 30 °C)</span>
                   </div>
                 </div>
+
                 <div class="key-point-item">
-                  <span class="point-icon" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
-                    </svg>
-                  </span>
-                  <div>
+                  <div class="kp-head">
                     <span class="point-label">Kekeruhan Terkini</span>
-                    <span class="point-text" id="waterTurbSummaryText"><strong>18%</strong> — Air Jernih &amp; Bersih
-                      (&lt; 25%)</span>
+                    <span class="point-icon" aria-hidden="true">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="point-text" id="waterTurbSummaryText">
+                    <span class="kp-value">18%</span>
+                    <span class="kp-note">Air Jernih &amp; Bersih (&lt; 25%)</span>
                   </div>
                 </div>
+
                 <div class="key-point-item">
-                  <span class="point-icon" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"></path>
-                      <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"></path>
-                      <circle cx="12" cy="12" r="2"></circle>
-                      <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"></path>
-                      <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"></path>
-                    </svg>
-                  </span>
-                  <div>
-                    <span class="point-label">Level Tabung Pakan (Ultrasonik HC-SR04)</span>
-                    <span class="point-text" id="waterUltrasonicSummaryText"><strong>Jarak 3.3 cm (85%)</strong> — Stok
-                      Tersedia Aman (~306 / 360 gr)</span>
+                  <div class="kp-head">
+                    <span class="point-label">Level Tabung Pakan (HC-SR04)</span>
+                    <span class="point-icon" aria-hidden="true">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"></path>
+                        <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"></path>
+                        <circle cx="12" cy="12" r="2"></circle>
+                        <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"></path>
+                        <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"></path>
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="point-text" id="waterUltrasonicSummaryText">
+                    <span class="kp-value">3.3 cm <small>(85% &bull; ~306 / 360 gr)</small></span>
+                    <span class="kp-note">Stok Tersedia Aman</span>
                   </div>
                 </div>
+
                 <div class="key-point-item">
-                  <span class="point-icon" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                      <rect x="4" y="4" width="16" height="16" rx="2"></rect>
-                      <rect x="9" y="9" width="6" height="6"></rect>
-                      <line x1="9" y1="1" x2="9" y2="4"></line>
-                      <line x1="15" y1="1" x2="15" y2="4"></line>
-                      <line x1="9" y1="20" x2="9" y2="23"></line>
-                      <line x1="15" y1="20" x2="15" y2="23"></line>
-                      <line x1="20" y1="9" x2="23" y2="9"></line>
-                      <line x1="20" y1="14" x2="23" y2="14"></line>
-                      <line x1="1" y1="9" x2="4" y2="9"></line>
-                      <line x1="1" y1="14" x2="4" y2="14"></line>
-                    </svg>
-                  </span>
-                  <div>
+                  <div class="kp-head">
                     <span class="point-label">Keputusan Logika Fuzzy Sugeno</span>
-                    <span class="point-text" id="waterFuzzySummaryText"><strong>Sangat Layak (Skor 0.88)</strong> — Suhu
-                      Ideal, Air Jernih &amp; Pakan Cukup</span>
+                    <span class="point-icon" aria-hidden="true">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+                        <rect x="9" y="9" width="6" height="6"></rect>
+                        <line x1="9" y1="1" x2="9" y2="4"></line>
+                        <line x1="15" y1="1" x2="15" y2="4"></line>
+                        <line x1="9" y1="20" x2="9" y2="23"></line>
+                        <line x1="15" y1="20" x2="15" y2="23"></line>
+                        <line x1="20" y1="9" x2="23" y2="9"></line>
+                        <line x1="20" y1="14" x2="23" y2="14"></line>
+                        <line x1="1" y1="9" x2="4" y2="9"></line>
+                        <line x1="1" y1="14" x2="4" y2="14"></line>
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="point-text" id="waterFuzzySummaryText">
+                    <span class="kp-value">Skor <span class="kp-score kp-safe">0.88</span></span>
+                    <span class="kp-note">Sangat Layak (Kondisi Kolam Prima)</span>
                   </div>
                 </div>
               </div>

@@ -1394,20 +1394,22 @@ function renderWaterTextSummary() {
 
   if (waterTempSummaryText) {
     if (temp === null || isNaN(temp)) {
-      waterTempSummaryText.innerHTML = `<strong>Tidak Terdeteksi (-- °C)</strong> — <span style="color:#dc2626;">Cek GPIO 4 & Resistor 4.7kΩ</span>`;
+      waterTempSummaryText.innerHTML = `<span class="kp-value">-- °C</span><span class="kp-note kp-alert">Tidak terdeteksi — cek GPIO 4 &amp; resistor 4.7kΩ</span>`;
     } else {
       let tempNote = `Sesuai Standar Ideal (${minT} - ${maxT} °C)`;
-      if (temp < minT) tempNote = `Cenderung Dingin (< ${minT} °C)`;
-      else if (temp > maxT) tempNote = `Hangat / Panas (> ${maxT} °C)`;
-      waterTempSummaryText.innerHTML = `<strong>${temp.toFixed(1)} °C</strong> — ${tempNote}`;
+      let noteClass = 'kp-safe';
+      if (temp < minT) { tempNote = `Cenderung Dingin (< ${minT} °C)`; noteClass = 'kp-warn'; }
+      else if (temp > maxT) { tempNote = `Hangat / Panas (> ${maxT} °C)`; noteClass = 'kp-warn'; }
+      waterTempSummaryText.innerHTML = `<span class="kp-value">${temp.toFixed(1)} °C</span><span class="kp-note ${noteClass}">${tempNote}</span>`;
     }
   }
 
   if (waterTurbSummaryText) {
     let turbNote = `Air Jernih (< ${maxTurb}%)`;
-    if (turb > maxTurb + 15) turbNote = `Keruh Pekat (${turb}%) — Bahaya untuk ${activeFish.name}`;
-    else if (turb > maxTurb) turbNote = `Mulai Sedikit Keruh (> ${maxTurb}%)`;
-    waterTurbSummaryText.innerHTML = `<strong>${turb}%</strong> — ${turbNote}`;
+    let noteClass = 'kp-safe';
+    if (turb > maxTurb + 15) { turbNote = `Keruh Pekat (${turb}%) — Bahaya untuk ${activeFish.name}`; noteClass = 'kp-alert'; }
+    else if (turb > maxTurb) { turbNote = `Mulai Sedikit Keruh (> ${maxTurb}%)`; noteClass = 'kp-warn'; }
+    waterTurbSummaryText.innerHTML = `<span class="kp-value">${turb}%</span><span class="kp-note ${noteClass}">${turbNote}</span>`;
   }
 
   if (waterUltrasonicSummaryText) {
@@ -1416,9 +1418,10 @@ function renderWaterTextSummary() {
     const cap = appState.storageCapacity || 360;
     const g = Math.round((pct / 100) * cap);
     let note = 'Stok Pakan Siap & Aman';
-    if (pct <= 7) note = '<span style="color:#dc2626; font-weight:700;">Stok Pakan Kritis / Habis!</span>';
-    else if (pct <= 30) note = '<span style="color:#d97706; font-weight:700;">Stok Menipis</span>';
-    waterUltrasonicSummaryText.innerHTML = `<strong>Jarak ${dist.toFixed(1)} cm (${Math.round(pct)}%)</strong> — ${note} (~${g} / ${cap} gr)`;
+    let noteClass = 'kp-safe';
+    if (pct <= 7) { note = 'Stok Pakan Kritis / Habis'; noteClass = 'kp-alert'; }
+    else if (pct <= 30) { note = 'Stok Pakan Menipis'; noteClass = 'kp-warn'; }
+    waterUltrasonicSummaryText.innerHTML = `<span class="kp-value">${dist.toFixed(1)} cm <small>(${Math.round(pct)}% &bull; ~${g} / ${cap} gr)</small></span><span class="kp-note ${noteClass}">${note}</span>`;
   }
 
   if (waterFuzzySummaryText) {
@@ -1439,8 +1442,8 @@ function renderWaterTextSummary() {
         decision = 'Tunda Pakan: Air Kolam Sedang Keruh';
       }
     }
-    const scoreClass = score >= 0.60 ? 'color:#16a34a;' : (score >= 0.35 ? 'color:#d97706;' : 'color:#dc2626;');
-    waterFuzzySummaryText.innerHTML = `<strong>Skor <span style="${scoreClass}">${score.toFixed(2)}</span></strong> — ${decision}`;
+    const scoreClass = score >= 0.60 ? 'kp-safe' : (score >= 0.35 ? 'kp-warn' : 'kp-alert');
+    waterFuzzySummaryText.innerHTML = `<span class="kp-value">Skor <span class="kp-score ${scoreClass}">${score.toFixed(2)}</span></span><span class="kp-note">${decision}</span>`;
   }
 }
 

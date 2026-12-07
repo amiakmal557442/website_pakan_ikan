@@ -4762,6 +4762,118 @@ body.dark-theme .fish-circle-dropdown-section.open .fish-circle-chevron {
   }
 }
 
+/* ========================================================
+   PERAPIHAN KARTU POIN LAPORAN PEMANTAUAN AIR & FUZZY
+   ======================================================== */
+.water-key-points {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.9rem;
+  margin-top: 1.1rem;
+}
+
+.key-point-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.55rem;
+  padding: 1rem 1.15rem;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  transition: border-color 0.18s ease;
+}
+
+.key-point-item:hover {
+  border-color: #d4d3cc;
+}
+
+.kp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.kp-head .point-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-light);
+  margin: 0;
+}
+
+.kp-head .point-icon {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  border-radius: 7px;
+}
+
+.key-point-item .point-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.kp-value {
+  font-size: 1.18rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.kp-value small {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-light);
+  margin-left: 0.2rem;
+}
+
+.kp-note {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.kp-safe { color: #166534; font-weight: 600; }
+.kp-warn { color: #a16207; font-weight: 600; }
+.kp-alert { color: #b91c1c; font-weight: 600; }
+
+body.dark-theme .key-point-item {
+  background-color: #14171d;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+body.dark-theme .key-point-item:hover {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+body.dark-theme .kp-value {
+  color: #f4f4f5;
+}
+
+body.dark-theme .kp-value small {
+  color: #8b909a;
+}
+
+body.dark-theme .kp-note {
+  color: #9ca3af;
+}
+
+body.dark-theme .kp-safe { color: #6ee7b7; }
+body.dark-theme .kp-warn { color: #fcd34d; }
+body.dark-theme .kp-alert { color: #fca5a5; }
+
+@media (max-width: 720px) {
+  .water-key-points {
+    grid-template-columns: 1fr;
+  }
+}
+
 .card-header-actions {
   display: flex;
   align-items: center;
