@@ -428,7 +428,7 @@ function closeDrawer() {
 
 function switchView(viewName) {
   const views = document.querySelectorAll('.app-view');
-  const navItems = document.querySelectorAll('.drawer-nav-item[data-nav-view]');
+  const navItems = document.querySelectorAll('.drawer-nav-item[data-nav-view], .mobile-nav-item[data-nav-view]');
   let matched = false;
 
   views.forEach(view => {
@@ -504,6 +504,20 @@ function initNavigationDrawer() {
       if (typeof openSettingsModal === 'function') openSettingsModal();
     });
   }
+
+  const mobileNavIotGuide = document.getElementById('mobileNavIotGuide');
+  if (mobileNavIotGuide) {
+    mobileNavIotGuide.addEventListener('click', () => {
+      if (typeof openIotGuideModal === 'function') openIotGuideModal();
+    });
+  }
+
+  // Tutup drawer otomatis jika layar berubah ke mode mobile
+  window.addEventListener('resize', () => {
+    if (window.innerWidth <= 768) {
+      closeDrawer();
+    }
+  });
 }
 
 // ========================================================
