@@ -47,9 +47,9 @@ const DEFAULT_STATE = {
   // Jeda Pakan Manual (Cooldown 5 Jam)
   lastManualFeedTimestamp: 0,
 
-  // Kapasitas Tabung Pakan (tinggi 15,5 cm, diameter 9 cm, kapasitas penuh ~500g)
-  storageCapacity: 500, // gram
-  storageRemaining: 425, // gram
+  // Kapasitas Tabung Pakan (tinggi 15,5 cm, diameter 9 cm, kapasitas penuh 360g)
+  storageCapacity: 360, // gram
+  storageRemaining: 306, // gram
 
   // Pakan Hari Ini
   feedDate: getTodayDateKey(),
@@ -61,7 +61,7 @@ const DEFAULT_STATE = {
   // Sensor
   currentTemp: 28.4,
   currentTurbidity: 18,
-  foodDistanceCm: 5.0,
+  foodDistanceCm: 3.3,
   foodLevelPercent: 85,
   sugenoScore: 0.88,
   sugenoDecision: 'Sangat Layak (Kondisi Prima)',
@@ -729,9 +729,9 @@ function renderFeedMetrics() {
   feedTodayBarEl.style.width = `${percentToday}%`;
 
   // Sisa di Tabung Dispenser (Sensor Ultrasonik HC-SR04)
-  // Kalibrasi tabung: 2,1 cm = 100% penuh (~500g), 10,16 cm = 0% kosong (10,0 cm = ~2%)
+  // Kalibrasi tabung: 2,1 cm = 100% penuh (360g), 10,16 cm = 0% kosong (10,0 cm = ~2%)
   const distCm = (appState.foodDistanceCm !== undefined && appState.foodDistanceCm !== null && !isNaN(appState.foodDistanceCm)) 
-    ? parseFloat(appState.foodDistanceCm) : 5.0;
+    ? parseFloat(appState.foodDistanceCm) : 3.3;
   
   let storagePercent;
   if (appState.foodLevelPercent !== undefined && appState.foodLevelPercent !== null && !isNaN(appState.foodLevelPercent)) {
@@ -743,7 +743,8 @@ function renderFeedMetrics() {
   }
 
   // Estimasi gram otomatis langsung disinkronkan ke storageRemaining dari sensor ultrasonik
-  const estGrams = Math.round((storagePercent / 100) * (appState.storageCapacity || 500));
+  const maxCapacity = appState.storageCapacity || 360;
+  const estGrams = Math.round((storagePercent / 100) * maxCapacity);
   appState.storageRemaining = estGrams;
   appState.foodLevelPercent = storagePercent;
 
@@ -753,7 +754,7 @@ function renderFeedMetrics() {
   if (storageDistanceBadge) storageDistanceBadge.textContent = `(${distCm.toFixed(1)} cm)`;
 
   if (storageSensorInfo) {
-    storageSensorInfo.textContent = `${distCm.toFixed(1)} cm (~${estGrams} gr)`;
+    storageSensorInfo.textContent = `${distCm.toFixed(1)} cm (~${estGrams} / ${maxCapacity} gr)`;
   }
 
   storageBarEl.style.width = `${storagePercent}%`;
@@ -1396,13 +1397,14 @@ function renderWaterTextSummary() {
   }
 
   if (waterUltrasonicSummaryText) {
-    const dist = (appState.foodDistanceCm !== null && appState.foodDistanceCm !== undefined && !isNaN(appState.foodDistanceCm)) ? parseFloat(appState.foodDistanceCm) : 5.0;
+    const dist = (appState.foodDistanceCm !== null && appState.foodDistanceCm !== undefined && !isNaN(appState.foodDistanceCm)) ? parseFloat(appState.foodDistanceCm) : 3.3;
     const pct = (appState.foodLevelPercent !== null && appState.foodLevelPercent !== undefined && !isNaN(appState.foodLevelPercent)) ? parseFloat(appState.foodLevelPercent) : 85;
-    const g = Math.round((pct / 100) * (appState.storageCapacity || 500));
+    const cap = appState.storageCapacity || 360;
+    const g = Math.round((pct / 100) * cap);
     let note = 'Stok Pakan Siap & Aman';
     if (pct <= 7) note = '<span style="color:#dc2626; font-weight:700;">Stok Pakan Kritis / Habis!</span>';
     else if (pct <= 30) note = '<span style="color:#d97706; font-weight:700;">Stok Menipis</span>';
-    waterUltrasonicSummaryText.innerHTML = `<strong>Jarak ${dist.toFixed(1)} cm (${Math.round(pct)}%)</strong> — ${note} (~${g} gr)`;
+    waterUltrasonicSummaryText.innerHTML = `<strong>Jarak ${dist.toFixed(1)} cm (${Math.round(pct)}%)</strong> — ${note} (~${g} / ${cap} gr)`;
   }
 
   if (waterFuzzySummaryText) {
@@ -1546,7 +1548,7 @@ function startSensorMonitoring() {
                   suhu: parseSuhu(rawData.suhu !== undefined ? rawData.suhu : rawData.temperatureC),
                   kekeruhan: (rawData.kekeruhan !== undefined && rawData.kekeruhan !== null) ? Number(rawData.kekeruhan) : 18,
                   turbidityAdc: rawData.turbidityAdc !== undefined ? Number(rawData.turbidityAdc) : null,
-                  sisa_pakan: (rawData.sisa_pakan !== undefined && rawData.sisa_pakan !== null) ? Number(rawData.sisa_pakan) : (rawData.stockGrams !== undefined ? Number(rawData.stockGrams) : 500),
+                  sisa_pakan: (rawData.sisa_pakan !== undefined && rawData.sisa_pakan !== null) ? Number(rawData.sisa_pakan) : (rawData.stockGrams !== undefined ? Number(rawData.stockGrams) : 360),
                   food_distance_cm: (rawData.food_distance_cm !== undefined && rawData.food_distance_cm !== null) ? Number(rawData.food_distance_cm) : null,
                   food_level_percent: (rawData.food_level_percent !== undefined && rawData.food_level_percent !== null) ? Number(rawData.food_level_percent) : null,
                   sugenoDecision: rawData.sugenoDecision || null,
@@ -2510,8 +2512,9 @@ function renderFeedChart() {
   if (donutDoneText) donutDoneText.textContent = `${todaySeconds} detik (${todayGrams} gr)`;
   if (donutRemainText) donutRemainText.textContent = `${remainingSeconds} detik (${remainingGrams} gr)`;
   if (donutStorageText) {
-    const storagePercent = Math.max(0, Math.round((appState.storageRemaining / appState.storageCapacity) * 100));
-    donutStorageText.textContent = `${appState.storageRemaining} gr (${storagePercent}%)`;
+    const cap = appState.storageCapacity || 360;
+    const storagePercent = Math.max(0, Math.round((appState.storageRemaining / cap) * 100));
+    donutStorageText.textContent = `${appState.storageRemaining} / ${cap} gr (${storagePercent}%)`;
   }
 
   // Keterangan Cerdas Rekomendasi

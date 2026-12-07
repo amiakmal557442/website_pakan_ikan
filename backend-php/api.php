@@ -64,7 +64,7 @@ try {
                 ? floatval($sensors['suhu']) 
                 : ((isset($sensors['temperatureC']) && $sensors['temperatureC'] !== null) ? floatval($sensors['temperatureC']) : null);
             $kekeruhanVal = isset($sensors['kekeruhan']) ? intval($sensors['kekeruhan']) : (isset($sensors['turbidityAdc']) ? intval($sensors['turbidityAdc']) : 18);
-            $sisaPakanVal = isset($sensors['sisa_pakan']) ? floatval($sensors['sisa_pakan']) : (isset($sensors['stockGrams']) ? floatval($sensors['stockGrams']) : 850);
+            $sisaPakanVal = isset($sensors['sisa_pakan']) ? floatval($sensors['sisa_pakan']) : (isset($sensors['stockGrams']) ? floatval($sensors['stockGrams']) : 360);
             $foodDistVal  = (isset($sensors['food_distance_cm']) && $sensors['food_distance_cm'] !== null) ? floatval($sensors['food_distance_cm']) : null;
             $foodLevelVal = (isset($sensors['food_level_percent']) && $sensors['food_level_percent'] !== null) ? floatval($sensors['food_level_percent']) : null;
             $sugenoVal    = isset($sensors['sugenoScore']) ? floatval($sensors['sugenoScore']) : null;
@@ -151,7 +151,7 @@ try {
             $todayDate  = date('Y-m-d');
             $feedDate   = isset($currentSensors['feed_date']) ? $currentSensors['feed_date'] : '';
             $isSameDay  = ($feedDate === $todayDate);
-            $sisaPakan  = isset($currentSensors['sisa_pakan']) ? intval($currentSensors['sisa_pakan']) : 850;
+            $sisaPakan  = isset($currentSensors['sisa_pakan']) ? intval($currentSensors['sisa_pakan']) : 360;
             $feedToday  = ($isSameDay && isset($currentSensors['feed_today'])) ? intval($currentSensors['feed_today']) : 0;
             $feedCount  = ($isSameDay && isset($currentSensors['feed_count_today'])) ? intval($currentSensors['feed_count_today']) : 0;
 
@@ -296,15 +296,15 @@ try {
         // ======================================================================
         // 7. ISI ULANG PAKAN (REFILL TABUNG)
         // Endpoint: POST /backend-php/api.php?action=refill
-        // Body JSON: {"grams": 500}
+        // Body JSON: {"grams": 360}
         // ======================================================================
         case 'refill':
-            $tambah = isset($inputData['grams']) ? intval($inputData['grams']) : 500;
+            $tambah = isset($inputData['grams']) ? intval($inputData['grams']) : 360;
             $sensorsRes = $firebase->get(NODE_POND_SENSORS);
             $currentSensors = ($sensorsRes['success'] && is_array($sensorsRes['data'])) ? $sensorsRes['data'] : [];
-            $sisaPakan = isset($currentSensors['sisa_pakan']) ? intval($currentSensors['sisa_pakan']) : 500;
+            $sisaPakan = isset($currentSensors['sisa_pakan']) ? intval($currentSensors['sisa_pakan']) : 360;
 
-            $newTotal = min(1000, $sisaPakan + $tambah);
+            $newTotal = min(360, $sisaPakan + $tambah);
             $firebase->update(NODE_POND_SENSORS, [
                 'sisa_pakan' => $newTotal,
                 'updated_at' => date('Y-m-d H:i:s')

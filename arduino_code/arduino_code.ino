@@ -79,7 +79,7 @@ constexpr float CONTAINER_DEPTH_CM  = 10.16f;
 // Jarak sensor ke permukaan pelet saat tabung pakan terisi penuh (cm)
 constexpr float DISTANCE_FULL_CM    = 2.1f;
 // Estimasi bobot pakan saat tabung terisi 100% penuh (gram)
-constexpr float HOPPER_MAX_GRAMS    = 500.0f;
+constexpr float HOPPER_MAX_GRAMS    = 360.0f;
 // Batas minimum persentase pakan di tabung (di bawah ini dianggap kritis/habis)
 constexpr float STOCK_MIN_PERCENT   = 7.0f;
 

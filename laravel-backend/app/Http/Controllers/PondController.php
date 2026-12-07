@@ -52,7 +52,7 @@ class PondController extends Controller
 
         $suhuVal      = isset($sensors['suhu']) ? (float)$sensors['suhu'] : (isset($sensors['temperatureC']) ? (float)$sensors['temperatureC'] : 28.5);
         $kekeruhanVal = isset($sensors['kekeruhan']) ? (int)$sensors['kekeruhan'] : (isset($sensors['turbidityAdc']) ? (int)$sensors['turbidityAdc'] : 18);
-        $sisaPakanVal = isset($sensors['sisa_pakan']) ? (float)$sensors['sisa_pakan'] : (isset($sensors['stockGrams']) ? (float)$sensors['stockGrams'] : 850.0);
+        $sisaPakanVal = isset($sensors['sisa_pakan']) ? (float)$sensors['sisa_pakan'] : (isset($sensors['stockGrams']) ? (float)$sensors['stockGrams'] : 360.0);
         $foodDistVal  = isset($sensors['food_distance_cm']) ? (float)$sensors['food_distance_cm'] : null;
         $foodLevelVal = isset($sensors['food_level_percent']) ? (float)$sensors['food_level_percent'] : null;
         $sugenoVal    = isset($sensors['sugenoScore']) ? (float)$sensors['sugenoScore'] : null;
@@ -120,7 +120,7 @@ class PondController extends Controller
         }
 
         $sensors = $this->firebase->get($this->firebase->getNode('sensors')) ?? [];
-        $sisaPakan = isset($sensors['sisa_pakan']) ? (int)$sensors['sisa_pakan'] : 850;
+        $sisaPakan = isset($sensors['sisa_pakan']) ? (int)$sensors['sisa_pakan'] : 360;
         $feedToday = isset($sensors['feed_today']) ? (int)$sensors['feed_today'] : 120;
 
         if ($sisaPakan < $grams) {
@@ -255,11 +255,11 @@ class PondController extends Controller
      */
     public function refill(Request $request): JsonResponse
     {
-        $tambah = (int)$request->input('grams', 500);
+        $tambah = (int)$request->input('grams', 360);
         $sensors = $this->firebase->get($this->firebase->getNode('sensors')) ?? [];
-        $sisaPakan = isset($sensors['sisa_pakan']) ? (int)$sensors['sisa_pakan'] : 500;
+        $sisaPakan = isset($sensors['sisa_pakan']) ? (int)$sensors['sisa_pakan'] : 360;
 
-        $newTotal = min(1000, $sisaPakan + $tambah);
+        $newTotal = min(360, $sisaPakan + $tambah);
         $this->firebase->update($this->firebase->getNode('sensors'), [
             'sisa_pakan' => $newTotal,
             'updated_at' => now()->toDateTimeString()
