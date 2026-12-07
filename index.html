@@ -231,6 +231,12 @@
         <div class="banner-info">
           <h2 id="greetingTitle">Selamat Datang di Kontrol Kolam Ikan</h2>
           <p id="currentDateTime">Memuat waktu sistem...</p>
+          <div class="dashboard-fish-selector">
+            <span class="fish-quick-label">Pilih Tipe Ikan:</span>
+            <div class="fish-pill-buttons" id="fishPillButtonsContainer">
+              <!-- Tombol Koki, Guppy, Ikan Mas, dan + Tambah Tipe Ikan di-render via JavaScript -->
+            </div>
+          </div>
         </div>
         <div class="banner-quick-stats">
           <div class="quick-pill">
@@ -568,14 +574,20 @@
       </div>
 
       <div class="view-single-panel">
-        <!-- Pemantauan Kualitas Air Berbasis Teks (Pengganti Grafik) -->
+        <!-- Pemantauan Kualitas Air Berbasis Teks -->
         <section class="card panel-card">
           <div class="card-header">
             <div>
               <h3>Laporan Pemantauan Air (Teks)</h3>
-              <p class="card-subhead">Ringkasan kondisi suhu & kekeruhan dalam format teks yang mudah dipahami</p>
+              <p class="card-subhead">Ringkasan kondisi suhu &amp; kekeruhan dalam format teks yang mudah dipahami</p>
             </div>
-            <span class="badge" id="waterStatusBadge">Kondisi Ideal</span>
+            <button type="button" class="btn btn-outline btn-sm btn-open-history" id="btnOpenWaterHistory">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"></circle>
+                <polyline points="12 7 12 12 15 14"></polyline>
+              </svg>
+              Riwayat Catatan Suhu
+            </button>
           </div>
           <div class="card-body">
 
@@ -656,46 +668,24 @@
               </div>
             </div>
 
-            <!-- Daftar Riwayat Pembacaan Teks Sederhana -->
-            <div class="water-history-text-section">
-              <div class="history-text-header">
-                <h4>Riwayat Catatan Suhu & Kekeruhan (Teks):</h4>
-                <small class="history-note">Diperbarui otomatis berkala</small>
-              </div>
-
-              <div class="water-readings-list" id="waterReadingsList">
-                <!-- Diisi secara dinamis via JavaScript -->
-              </div>
-            </div>
-
           </div>
         </section>
       </div>
     </div>
 
     <!-- ======================================================
-         VIEW 5: TIPE IKAN & INFORMASI SISTEM
+         VIEW 3: TIPE IKAN & INFORMASI SISTEM
          ====================================================== -->
     <div class="app-view" id="view-fish-info" data-view="fish-info">
       <div class="view-page-header">
         <div>
           <h2 class="view-page-title">Tipe Ikan &amp; Informasi Sistem</h2>
-          <p class="view-page-subtitle">Pilih profil jenis ikan untuk menyesuaikan standar suhu, kekeruhan, dan logika Fuzzy Sugeno</p>
+          <p class="view-page-subtitle">Informasi spesifikasi kolam dan pengaturan profil jenis ikan</p>
         </div>
         <button type="button" class="btn btn-outline btn-sm btn-back-dashboard" data-nav-view="dashboard">
           &larr; Kembali ke Dashboard
         </button>
       </div>
-
-      <!-- Banner Seleksi & Kontrol Tipe Ikan -->
-      <section class="overview-banner fish-selector-banner">
-        <div class="fish-quick-buttons-row">
-          <span class="fish-quick-label">Pilih Tipe Ikan:</span>
-          <div class="fish-pill-buttons" id="fishPillButtonsContainer">
-            <!-- Tombol Koki, Guppy, Ikan Mas, dan + Tambah Tipe Ikan di-render via JavaScript -->
-          </div>
-        </div>
-      </section>
 
       <!-- Catatan Penting & Panduan Pemasangan IoT -->
       <section class="card panel-card system-info-card">
@@ -704,9 +694,14 @@
             <h3>Catatan Penting &amp; Penerapan Sistem</h3>
             <p class="card-subhead">Spesifikasi kolam dan perangkat pakan yang direkomendasikan</p>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" id="btnOpenIotGuide">
-            Cara Pemasangan Perangkat IoT
-          </button>
+          <div class="card-header-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="btnOpenFishModalFromInfo">
+              Kelola Tipe Ikan
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnOpenIotGuide">
+              Cara Pemasangan Perangkat IoT
+            </button>
+          </div>
         </div>
         <div class="card-body">
           <div class="system-specs-grid">
@@ -1140,6 +1135,27 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline" id="btnCloseFishModalBottom">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Popup Lightbox: Riwayat Catatan Suhu & Kekeruhan -->
+  <div class="modal-backdrop lightbox-backdrop" id="waterHistoryModal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="waterHistoryModalTitle">
+    <div class="modal-dialog modal-dialog-lg lightbox-dialog">
+      <div class="modal-header">
+        <div>
+          <h3 id="waterHistoryModalTitle">Riwayat Catatan Suhu &amp; Kekeruhan</h3>
+          <p class="card-subhead" style="margin-top: 2px;">Diperbarui otomatis berkala dari sensor kolam</p>
+        </div>
+        <button type="button" class="modal-close" id="btnCloseWaterHistory" title="Tutup Riwayat" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body lightbox-body">
+        <div class="water-readings-list water-readings-lightbox-list" id="waterReadingsList">
+          <!-- Diisi secara dinamis via JavaScript -->
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="btnCloseWaterHistoryBottom">Tutup</button>
       </div>
     </div>
   </div>

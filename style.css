@@ -4364,3 +4364,79 @@ body.dark-theme .donut-progress-ring {
   stroke: #3b969a;
 }
 
+/* Selector Tipe Ikan Inline di Bawah Tanggal Dashboard */
+.dashboard-fish-selector {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.dashboard-fish-selector .fish-quick-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-light);
+}
+
+.dashboard-fish-selector .fish-pill-btn {
+  padding: 0.32rem 0.75rem;
+  font-size: 0.78rem;
+  border-radius: 8px;
+}
+
+.card-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.btn-open-history {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+/* Popup Lightbox Riwayat Catatan Suhu & Kekeruhan */
+.lightbox-backdrop {
+  background-color: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+}
+
+body.dark-theme .lightbox-backdrop {
+  background-color: rgba(5, 7, 10, 0.78);
+}
+
+.lightbox-dialog {
+  max-width: 680px;
+  width: 100%;
+  border-radius: 16px;
+  animation: lightboxPopIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes lightboxPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.lightbox-body {
+  padding: 1rem 1.25rem;
+}
+
+.water-readings-lightbox-list {
+  max-height: 58vh;
+  overflow-y: auto;
+  padding-right: 0.35rem;
+}
+

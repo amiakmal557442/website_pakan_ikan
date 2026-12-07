@@ -1919,6 +1919,47 @@ function initEventListeners() {
     btnSaveNewFish.addEventListener('click', saveNewFishType);
   }
 
+  const btnOpenFishModalFromInfo = document.getElementById('btnOpenFishModalFromInfo');
+  if (btnOpenFishModalFromInfo) {
+    btnOpenFishModalFromInfo.addEventListener('click', openFishModal);
+  }
+
+  // Popup Lightbox: Riwayat Catatan Suhu & Kekeruhan
+  const btnOpenWaterHistory = document.getElementById('btnOpenWaterHistory');
+  const waterHistoryModal = document.getElementById('waterHistoryModal');
+  const btnCloseWaterHistory = document.getElementById('btnCloseWaterHistory');
+  const btnCloseWaterHistoryBottom = document.getElementById('btnCloseWaterHistoryBottom');
+
+  function openWaterHistoryModal() {
+    if (!waterHistoryModal) return;
+    renderWaterReadingsList();
+    waterHistoryModal.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeWaterHistoryModal() {
+    if (!waterHistoryModal) return;
+    waterHistoryModal.style.display = 'none';
+    document.body.style.overflow = '';
+  }
+
+  if (btnOpenWaterHistory) {
+    btnOpenWaterHistory.addEventListener('click', openWaterHistoryModal);
+  }
+  if (btnCloseWaterHistory) {
+    btnCloseWaterHistory.addEventListener('click', closeWaterHistoryModal);
+  }
+  if (btnCloseWaterHistoryBottom) {
+    btnCloseWaterHistoryBottom.addEventListener('click', closeWaterHistoryModal);
+  }
+  if (waterHistoryModal) {
+    waterHistoryModal.addEventListener('click', (e) => {
+      if (e.target === waterHistoryModal) {
+        closeWaterHistoryModal();
+      }
+    });
+  }
+
   // Klik di luar dialog (backdrop) untuk menutup modal
   if (fishTypeModal) {
     fishTypeModal.addEventListener('click', (e) => {
@@ -1946,6 +1987,7 @@ function initEventListeners() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       closeDrawer();
+      closeWaterHistoryModal();
       closeFishModal();
       closeIotGuideModal();
       closeSettingsModal();
