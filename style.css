@@ -4364,25 +4364,15 @@ body.dark-theme .donut-progress-ring {
   stroke: #3b969a;
 }
 
-/* Selector Tipe Ikan Inline di Bawah Tanggal Dashboard */
-.dashboard-fish-selector {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
+/* Chip Tipe Ikan Tepat di Bawah Tanggal Dashboard */
+.dashboard-fish-chip-wrap {
+  display: inline-flex;
+  margin-top: 0.65rem;
 }
 
-.dashboard-fish-selector .fish-quick-label {
+.dashboard-fish-chip-wrap .quick-pill {
+  padding: 0.38rem 0.78rem;
   font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--text-light);
-}
-
-.dashboard-fish-selector .fish-pill-btn {
-  padding: 0.32rem 0.75rem;
-  font-size: 0.78rem;
-  border-radius: 8px;
 }
 
 .card-header-actions {

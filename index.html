@@ -231,10 +231,10 @@
         <div class="banner-info">
           <h2 id="greetingTitle">Selamat Datang di Kontrol Kolam Ikan</h2>
           <p id="currentDateTime">Memuat waktu sistem...</p>
-          <div class="dashboard-fish-selector">
-            <span class="fish-quick-label">Pilih Tipe Ikan:</span>
-            <div class="fish-pill-buttons" id="fishPillButtonsContainer">
-              <!-- Tombol Koki, Guppy, Ikan Mas, dan + Tambah Tipe Ikan di-render via JavaScript -->
+          <div class="dashboard-fish-chip-wrap">
+            <div class="quick-pill" id="quickPillFish" style="cursor: pointer;" title="Klik untuk mengelola tipe ikan">
+              <span class="pill-label">Tipe Ikan:</span>
+              <span class="pill-value" id="activeFishPillText">Ikan Koki</span>
             </div>
           </div>
         </div>
@@ -242,10 +242,6 @@
           <div class="quick-pill">
             <span class="pill-label">Pakan Terjadwal Berikutnya:</span>
             <span class="pill-value" id="nextFeedScheduleBadge">Memuat...</span>
-          </div>
-          <div class="quick-pill" id="quickPillFish" style="cursor: pointer;" title="Klik untuk mengelola tipe ikan">
-            <span class="pill-label">Tipe Ikan:</span>
-            <span class="pill-value" id="activeFishPillText">Ikan Koki</span>
           </div>
         </div>
       </section>
@@ -687,6 +683,16 @@
         </button>
       </div>
 
+      <!-- Banner Seleksi & Kontrol Tipe Ikan -->
+      <section class="overview-banner fish-selector-banner">
+        <div class="fish-quick-buttons-row">
+          <span class="fish-quick-label">Pilih Tipe Ikan:</span>
+          <div class="fish-pill-buttons" id="fishPillButtonsContainer">
+            <!-- Tombol Koki, Guppy, Ikan Mas, dan + Tambah Tipe Ikan di-render via JavaScript -->
+          </div>
+        </div>
+      </section>
+
       <!-- Catatan Penting & Panduan Pemasangan IoT -->
       <section class="card panel-card system-info-card">
         <div class="card-header">
@@ -694,14 +700,9 @@
             <h3>Catatan Penting &amp; Penerapan Sistem</h3>
             <p class="card-subhead">Spesifikasi kolam dan perangkat pakan yang direkomendasikan</p>
           </div>
-          <div class="card-header-actions">
-            <button type="button" class="btn btn-outline btn-sm" id="btnOpenFishModalFromInfo">
-              Kelola Tipe Ikan
-            </button>
-            <button type="button" class="btn btn-primary btn-sm" id="btnOpenIotGuide">
-              Cara Pemasangan Perangkat IoT
-            </button>
-          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btnOpenIotGuide">
+            Cara Pemasangan Perangkat IoT
+          </button>
         </div>
         <div class="card-body">
           <div class="system-specs-grid">
