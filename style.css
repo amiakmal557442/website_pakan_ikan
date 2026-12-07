@@ -4364,15 +4364,241 @@ body.dark-theme .donut-progress-ring {
   stroke: #3b969a;
 }
 
-/* Chip Tipe Ikan Tepat di Bawah Tanggal Dashboard */
-.dashboard-fish-chip-wrap {
-  display: inline-flex;
-  margin-top: 0.65rem;
+/* Kesejajaran Sempurna Hero Bar Dashboard (Tipe Ikan Kiri & Jadwal Kanan) */
+#view-dashboard > .overview-banner.dashboard-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  padding: 0.25rem 0 1.15rem 0;
+  margin-bottom: 1.35rem;
 }
 
-.dashboard-fish-chip-wrap .quick-pill {
-  padding: 0.38rem 0.78rem;
-  font-size: 0.78rem;
+.dashboard-hero-top h2 {
+  font-size: 1.38rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--text-main);
+  margin-bottom: 0.2rem;
+}
+
+.dashboard-hero-top p {
+  font-size: 0.84rem;
+  color: var(--text-light);
+}
+
+body.dark-theme .dashboard-hero-top h2 {
+  color: #fafafa;
+}
+
+body.dark-theme .dashboard-hero-top p {
+  color: #8b909a;
+}
+
+.dashboard-hero-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.dashboard-hero-bar .quick-pill {
+  min-height: 36px;
+  padding: 0.42rem 0.85rem;
+  font-size: 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+/* Tombol Bulat Logo Ikan + Dropdown Animasi Turun Vertikal */
+.fish-circle-dropdown-section {
+  margin-bottom: 1.25rem;
+  max-width: 340px;
+}
+
+.fish-circle-trigger-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.45rem 0.95rem 0.45rem 0.45rem;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+  user-select: none;
+}
+
+.fish-circle-trigger-row:hover {
+  border-color: var(--primary);
+  box-shadow: 0 3px 12px rgba(31, 110, 114, 0.14);
+}
+
+.fish-circle-dropdown-section.open .fish-circle-trigger-row {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(31, 110, 114, 0.14);
+}
+
+.fish-circle-btn {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(31, 110, 114, 0.28);
+  background-color: #fbf9f4;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.fish-circle-btn:hover {
+  transform: scale(1.06);
+  border-color: var(--primary);
+}
+
+.fish-circle-dropdown-section.open .fish-circle-btn {
+  transform: scale(1.04);
+  border-color: var(--primary);
+  box-shadow: 0 2px 10px rgba(31, 110, 114, 0.22);
+}
+
+.fish-circle-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.fish-circle-meta {
+  display: flex;
+  flex-direction: column;
+  padding-right: 0.25rem;
+}
+
+.fish-circle-label {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1.25;
+}
+
+.fish-circle-hint {
+  font-size: 0.72rem;
+  color: var(--text-light);
+  line-height: 1.25;
+}
+
+.fish-circle-chevron {
+  color: var(--text-muted);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
+  flex-shrink: 0;
+}
+
+.fish-circle-dropdown-section.open .fish-circle-chevron {
+  transform: rotate(180deg);
+  color: var(--primary);
+}
+
+.fish-dropdown-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-top: 0;
+  transition: grid-template-rows 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.24s ease,
+              margin-top 0.28s ease;
+}
+
+.fish-circle-dropdown-section.open .fish-dropdown-panel {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-top: 0.7rem;
+}
+
+.fish-dropdown-inner {
+  overflow: hidden;
+  padding: 2px;
+}
+
+.fish-pill-vertical {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.65rem;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-md);
+}
+
+.fish-pill-vertical .fish-pill-btn {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 0.62rem 0.95rem;
+  border-radius: 9px;
+  font-size: 0.85rem;
+  transform: translateY(-10px);
+  opacity: 0;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.24s ease,
+              background-color 0.16s ease,
+              border-color 0.16s ease,
+              color 0.16s ease;
+}
+
+.fish-circle-dropdown-section.open .fish-pill-vertical .fish-pill-btn {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+.fish-circle-dropdown-section.open .fish-pill-vertical .fish-pill-btn:nth-child(1) { transition-delay: 0.03s; }
+.fish-circle-dropdown-section.open .fish-pill-vertical .fish-pill-btn:nth-child(2) { transition-delay: 0.07s; }
+.fish-circle-dropdown-section.open .fish-pill-vertical .fish-pill-btn:nth-child(3) { transition-delay: 0.11s; }
+.fish-circle-dropdown-section.open .fish-pill-vertical .fish-pill-btn:nth-child(4) { transition-delay: 0.15s; }
+.fish-circle-dropdown-section.open .fish-pill-vertical .fish-pill-btn:nth-child(5) { transition-delay: 0.19s; }
+.fish-circle-dropdown-section.open .fish-pill-vertical .fish-pill-btn:nth-child(n+6) { transition-delay: 0.22s; }
+
+/* Dark Theme untuk Tombol Bulat & Dropdown Vertikal */
+body.dark-theme .fish-circle-trigger-row,
+body.dark-theme .fish-pill-vertical {
+  background-color: #14171d;
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+body.dark-theme .fish-circle-trigger-row:hover {
+  border-color: rgba(124, 196, 198, 0.45);
+  background-color: #181c23;
+}
+
+body.dark-theme .fish-circle-dropdown-section.open .fish-circle-trigger-row {
+  border-color: rgba(124, 196, 198, 0.55);
+  box-shadow: 0 0 0 3px rgba(38, 120, 124, 0.22);
+}
+
+body.dark-theme .fish-circle-label {
+  color: #f4f4f5;
+}
+
+body.dark-theme .fish-circle-hint {
+  color: #8b909a;
+}
+
+body.dark-theme .fish-circle-chevron {
+  color: #8b909a;
+}
+
+body.dark-theme .fish-circle-dropdown-section.open .fish-circle-chevron {
+  color: #7cc4c6;
 }
 
 .card-header-actions {

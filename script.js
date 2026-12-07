@@ -1924,6 +1924,26 @@ function initEventListeners() {
     btnOpenFishModalFromInfo.addEventListener('click', openFishModal);
   }
 
+  // Tombol Bulat Logo Ikan (Dropdown Animasi Turun Vertikal)
+  const fishDropdownSection = document.getElementById('fishDropdownSection');
+  const btnToggleFishDropdown = document.getElementById('btnToggleFishDropdown');
+  const fishDropdownMenu = document.getElementById('fishDropdownMenu');
+  if (fishDropdownSection && btnToggleFishDropdown) {
+    const triggerRow = fishDropdownSection.querySelector('.fish-circle-trigger-row');
+    const toggleFishDropdown = () => {
+      const isOpen = fishDropdownSection.classList.toggle('open');
+      btnToggleFishDropdown.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      if (fishDropdownMenu) {
+        fishDropdownMenu.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+      }
+    };
+    if (triggerRow) {
+      triggerRow.addEventListener('click', toggleFishDropdown);
+    } else {
+      btnToggleFishDropdown.addEventListener('click', toggleFishDropdown);
+    }
+  }
+
   // Popup Lightbox: Riwayat Catatan Suhu & Kekeruhan
   const btnOpenWaterHistory = document.getElementById('btnOpenWaterHistory');
   const waterHistoryModal = document.getElementById('waterHistoryModal');
