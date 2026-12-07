@@ -84,8 +84,17 @@
           title="Beralih Tema Latar Hitam / Putih">
           <span class="theme-toggle-track">
             <span class="theme-toggle-thumb">
-              <span class="theme-icon-sun">☀️</span>
-              <span class="theme-icon-moon">🌙</span>
+              <span class="theme-icon-sun" aria-hidden="true">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="4"></circle>
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                </svg>
+              </span>
+              <span class="theme-icon-moon" aria-hidden="true">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                </svg>
+              </span>
             </span>
           </span>
           <span class="theme-toggle-text" id="themeToggleText">Latar Hitam</span>
@@ -98,7 +107,10 @@
         </div>
         <!-- Tombol Pengaturan Alat / Arduino -->
         <button class="btn btn-outline btn-icon-only" id="btnOpenSettings" title="Pengaturan Alat" aria-label="Pengaturan Alat">
-          ⚙️
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
         </button>
       </div>
     </div>
@@ -239,7 +251,11 @@
       <div class="metric-card" id="cardSuhu">
         <div class="metric-header">
           <span class="metric-title">Suhu Air</span>
-          <span class="metric-icon">🌡️</span>
+          <span class="metric-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"></path>
+            </svg>
+          </span>
         </div>
         <div class="metric-body">
           <div class="metric-value-wrapper">
@@ -264,7 +280,11 @@
       <div class="metric-card" id="cardKeruh">
         <div class="metric-header">
           <span class="metric-title">Kekeruhan Air</span>
-          <span class="metric-icon">💧</span>
+          <span class="metric-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+            </svg>
+          </span>
         </div>
         <div class="metric-body">
           <div class="metric-value-wrapper">
@@ -289,7 +309,13 @@
       <div class="metric-card">
         <div class="metric-header">
           <span class="metric-title">Pakan Hari Ini</span>
-          <span class="metric-icon">⚖️</span>
+          <span class="metric-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <path d="M16 10a4 4 0 0 1-8 0"></path>
+            </svg>
+          </span>
         </div>
         <div class="metric-body">
           <div class="metric-value-wrapper">
@@ -315,24 +341,31 @@
       <div class="metric-card">
         <div class="metric-header">
           <span class="metric-title">Tingkat Kepenuhan Pakan</span>
-          <span class="metric-icon">📡</span>
+          <span class="metric-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"></path>
+              <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"></path>
+              <circle cx="12" cy="12" r="2"></circle>
+              <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"></path>
+              <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"></path>
+            </svg>
+          </span>
         </div>
         <div class="metric-body">
           <div class="metric-value-wrapper">
             <span class="metric-value" id="storageGrams">85</span>
             <span class="metric-unit" id="storageUnit">%</span>
-            <small id="storageDistanceBadge"
-              style="font-size: 0.82rem; font-weight: 600; opacity: 0.85; margin-left: 6px; color: var(--text-muted);">(3.3 cm)</small>
+            <small id="storageDistanceBadge" class="metric-distance-badge">(3.3 cm)</small>
           </div>
           <div class="status-pill status-safe" id="storageStatus">Kapasitas 85%</div>
         </div>
         <div class="metric-footer">
           <div class="progress-info">
-            <span>Sensor HC-SR04: <b id="storageSensorInfo">3.3 cm (~306 / 360 gr)</b></span>
-            <span class="sensor-auto-badge" title="Tinggi stok pakan tabung terdeteksi dan dihitung otomatis lewat sensor ultrasonik">⚡ Otomatis</span>
+            <span class="sensor-info-line">HC-SR04: <b id="storageSensorInfo">3.3 cm (~306 / 360 gr)</b></span>
+            <span class="sensor-auto-badge" title="Tinggi stok pakan tabung terdeteksi dan dihitung otomatis lewat sensor ultrasonik">Otomatis</span>
           </div>
           <div class="range-bar-container">
-            <div class="range-bar-fill" id="storageBar" style="width: 85%; background-color: #0c8599;"></div>
+            <div class="range-bar-fill" id="storageBar" style="width: 85%; background-color: #1d6f72;"></div>
           </div>
         </div>
       </div>
@@ -509,7 +542,7 @@
 
             <!-- Catatan Keterangan Cerdas Rekomendasi Pakan -->
             <div class="feed-chart-footer-note" id="feedChartFooterNote">
-              💡 <span>Perbandingan konsumsi pakan ikan berada pada tingkat yang stabil sesuai jadwal.</span>
+              <span>Perbandingan konsumsi pakan ikan berada pada tingkat yang stabil sesuai jadwal.</span>
             </div>
 
           </div>
@@ -560,23 +593,39 @@
               <!-- Poin-poin Parameter Teks -->
               <div class="water-key-points">
                 <div class="key-point-item">
-                  <span class="point-icon">🌡️</span>
+                  <span class="point-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"></path>
+                    </svg>
+                  </span>
                   <div>
                     <span class="point-label">Suhu Air Terkini</span>
-                    <span class="point-text" id="waterTempSummaryText"><strong>28.5 °C</strong> — Normal & Sesuai
+                    <span class="point-text" id="waterTempSummaryText"><strong>28.5 °C</strong> — Normal &amp; Sesuai
                       Standar (26 - 30 °C)</span>
                   </div>
                 </div>
                 <div class="key-point-item">
-                  <span class="point-icon">🫗</span>
+                  <span class="point-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+                    </svg>
+                  </span>
                   <div>
                     <span class="point-label">Kekeruhan Terkini</span>
-                    <span class="point-text" id="waterTurbSummaryText"><strong>18%</strong> — Air Jernih & Bersih
+                    <span class="point-text" id="waterTurbSummaryText"><strong>18%</strong> — Air Jernih &amp; Bersih
                       (&lt; 25%)</span>
                   </div>
                 </div>
                 <div class="key-point-item">
-                  <span class="point-icon">📡</span>
+                  <span class="point-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"></path>
+                      <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"></path>
+                      <circle cx="12" cy="12" r="2"></circle>
+                      <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"></path>
+                      <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"></path>
+                    </svg>
+                  </span>
                   <div>
                     <span class="point-label">Level Tabung Pakan (Ultrasonik HC-SR04)</span>
                     <span class="point-text" id="waterUltrasonicSummaryText"><strong>Jarak 3.3 cm (85%)</strong> — Stok
@@ -584,11 +633,24 @@
                   </div>
                 </div>
                 <div class="key-point-item">
-                  <span class="point-icon">🧠</span>
+                  <span class="point-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+                      <rect x="9" y="9" width="6" height="6"></rect>
+                      <line x1="9" y1="1" x2="9" y2="4"></line>
+                      <line x1="15" y1="1" x2="15" y2="4"></line>
+                      <line x1="9" y1="20" x2="9" y2="23"></line>
+                      <line x1="15" y1="20" x2="15" y2="23"></line>
+                      <line x1="20" y1="9" x2="23" y2="9"></line>
+                      <line x1="20" y1="14" x2="23" y2="14"></line>
+                      <line x1="1" y1="9" x2="4" y2="9"></line>
+                      <line x1="1" y1="14" x2="4" y2="14"></line>
+                    </svg>
+                  </span>
                   <div>
                     <span class="point-label">Keputusan Logika Fuzzy Sugeno</span>
                     <span class="point-text" id="waterFuzzySummaryText"><strong>Sangat Layak (Skor 0.88)</strong> — Suhu
-                      Ideal, Air Jernih & Pakan Cukup</span>
+                      Ideal, Air Jernih &amp; Pakan Cukup</span>
                   </div>
                 </div>
               </div>
@@ -636,22 +698,39 @@
       </section>
 
       <!-- Catatan Penting & Panduan Pemasangan IoT -->
-      <section class="overview-banner" style="border-left: 4px solid var(--primary);">
-        <div class="banner-info">
-          <h2>Catatan Penting &amp; Penerapan Sistem</h2>
-          <p>Web ini dikhususkan untuk ikan dengan ukuran kecil seperti ikan hias, ikan mas, ikan cupang, ikan guppy, dan
-            sejenisnya.
-            <br> Pada ukuran akuarium nya sendiri gunakan akuarium kecil dengan kapasitas 40 X 30 x 30 dan daya tampung
-            kisaran 40 sampai 60 Liter.
-            <br> Dan untuk pakannya sendiri termasuk opsional dengan daya tampung maksimal 360 gram pakan.
-          </p>
-
-          <!-- Tombol untuk memunculkan popup cara pemasangan perangkat IoT -->
-          <div style="margin-top: 0.85rem;">
-            <button type="button" class="btn btn-primary" id="btnOpenIotGuide">
-              🛠️ Cara Pemasangan Perangkat IoT
-            </button>
+      <section class="card panel-card system-info-card">
+        <div class="card-header">
+          <div>
+            <h3>Catatan Penting &amp; Penerapan Sistem</h3>
+            <p class="card-subhead">Spesifikasi kolam dan perangkat pakan yang direkomendasikan</p>
           </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btnOpenIotGuide">
+            Cara Pemasangan Perangkat IoT
+          </button>
+        </div>
+        <div class="card-body">
+          <div class="system-specs-grid">
+            <div class="system-spec-box">
+              <span class="system-spec-label">Kategori Ikan</span>
+              <strong class="system-spec-value">Ikan Hias Kecil</strong>
+              <span class="system-spec-desc">Koki, Guppy, Ikan Mas, Cupang &amp; sejenisnya</span>
+            </div>
+            <div class="system-spec-box">
+              <span class="system-spec-label">Ukuran Akuarium</span>
+              <strong class="system-spec-value">40 &times; 30 &times; 30 cm</strong>
+              <span class="system-spec-desc">Volume daya tampung kisaran 40–60 Liter</span>
+            </div>
+            <div class="system-spec-box">
+              <span class="system-spec-label">Kapasitas Wadah Pakan</span>
+              <strong class="system-spec-value">Maks. 360 Gram</strong>
+              <span class="system-spec-desc">Dipantau otomatis via sensor ultrasonik HC-SR04</span>
+            </div>
+          </div>
+          <p class="system-info-note">
+            Sistem ini dikhususkan untuk ikan berukuran kecil seperti ikan hias, ikan mas, ikan cupang, ikan guppy, dan
+            sejenisnya. Gunakan akuarium berukuran 40 &times; 30 &times; 30 cm dengan kapasitas 40–60 liter, serta wadah
+            pakan berkapasitas maksimal 360 gram agar pembacaan sensor ultrasonik dan takaran pakan tetap presisi.
+          </p>
         </div>
       </section>
     </div>
@@ -699,11 +778,11 @@
             <input type="number" id="fbRefreshInterval" value="3" min="1" max="60">
           </div>
           <button class="btn btn-outline btn-block" id="btnTestFirebase">
-            🔥 Uji Sambungan ke Firebase (via Backend)
+            Uji Sambungan ke Firebase (via Backend)
           </button>
           <div id="testFirebaseResult" class="test-result-box" style="display: none;"></div>
           <div class="guide-box" style="margin-top: 0.85rem;">
-            <h4>🔑 Tempat Memasukkan API Key Firebase:</h4>
+            <h4>Tempat Memasukkan API Key Firebase</h4>
             <p style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.45;">
               Kunci API &amp; URL Firebase disimpan aman di file backend server:
               <br>• <strong>PHP Native:</strong> Edit file <code>backend-php/firebase_config.php</code>
@@ -737,7 +816,7 @@
 
         <!-- Panduan Singkat Skema Hardware -->
         <div class="guide-box">
-          <h4>💡 Contoh Hardware yang digunakan:</h4>
+          <h4>Konfigurasi Hardware yang Digunakan</h4>
           <ul>
             <li><strong>Sensor Suhu:</strong> DS18B20 (Waterproof) terpasang di GPIO 4 (Pull-Up 4.7kΩ)</li>
             <li><strong>Sensor Kekeruhan:</strong> Turbidity Sensor Gravity Analog di GPIO 34 (ADC1)</li>
@@ -760,7 +839,7 @@
     <div class="modal-dialog modal-dialog-lg">
       <div class="modal-header">
         <div>
-          <h3>🛠️ Panduan Pemasangan Perangkat IoT</h3>
+          <h3>Panduan Pemasangan Perangkat IoT</h3>
           <p class="card-subhead" style="margin-top: 2px;">Langkah perakitan hardware, sensor kolam, servo, dan
             konfigurasi ESP32</p>
         </div>
@@ -779,7 +858,7 @@
         </div>
 
         <!-- 1. Daftar Komponen -->
-        <h4 class="iot-section-title">📦 1. Komponen &amp; Modul yang Diperlukan</h4>
+        <h4 class="iot-section-title">1. Komponen &amp; Modul yang Diperlukan</h4>
         <ul
           style="font-size: 0.85rem; color: var(--text-main); line-height: 1.6; padding-left: 1.25rem; margin-bottom: 1rem;">
           <li><strong>ESP32 DevKit V1</strong> (Mikrokontroler utama dengan WiFi built-in).</li>
@@ -794,11 +873,11 @@
         <!-- 2. Tabel Skema Pinout -->
         <div
           style="display: flex; justify-content: space-between; align-items: center; margin: 1.25rem 0 0.65rem 0; padding-bottom: 0.35rem; border-bottom: 1px solid var(--border);">
-          <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--text-main); margin: 0;">🔌 2. Skema Pengkabelan
+          <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--text-main); margin: 0;">2. Skema Pengkabelan
             (Wiring Pin ESP32)</h4>
           <button type="button" class="btn btn-outline btn-sm" id="btnCopyPinout"
             style="padding: 0.2rem 0.55rem; font-size: 0.75rem;">
-            📋 Salin Pin
+            Salin Pin
           </button>
         </div>
         <div class="iot-table-wrapper">
@@ -930,7 +1009,7 @@
         </div>
 
         <!-- 3. Langkah Pemasangan Fisik -->
-        <h4 class="iot-section-title">📋 3. Langkah Pemasangan Fisik di Kolam / Akuarium</h4>
+        <h4 class="iot-section-title">3. Langkah Pemasangan Fisik di Kolam / Akuarium</h4>
         <div class="iot-steps-list">
           <div class="iot-step-item">
             <div class="iot-step-num">1</div>
@@ -983,16 +1062,16 @@
 
         <!-- Tips Keamanan -->
         <div class="iot-alert-box">
-          ⚠️ <strong>Catatan &amp; Tips Tambahan:</strong>
+          <strong>Catatan &amp; Tips Tambahan:</strong>
           <br>• Simpan board ESP32 dan modul rangkaian di dalam kotak plastik pelindung (waterproof project box).
           <br>• Gunakan pelet pakan butiran kecil (0.5 mm – 1.5 mm) yang dirancang khusus untuk jenis ikan hias.
-          <br>• Anda dapat menguji sambungan alat langsung melalui menu <strong>⚙️ Pengaturan Alat</strong> di pojok
+          <br>• Anda dapat menguji sambungan alat langsung melalui menu <strong>Pengaturan Alat</strong> di pojok
           kanan atas dashboard.
         </div>
 
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-outline" id="btnIotGuideToSettings">⚙️ Buka Pengaturan Alat</button>
+        <button type="button" class="btn btn-outline" id="btnIotGuideToSettings">Buka Pengaturan Alat</button>
         <button type="button" class="btn btn-primary" id="btnCloseIotGuideBottom">Saya Mengerti &amp; Tutup</button>
       </div>
     </div>

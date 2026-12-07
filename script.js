@@ -1092,7 +1092,7 @@ function renderSchedules() {
       itemEl.innerHTML = `
         <div class="schedule-edit-form">
           <div class="schedule-edit-title">
-            <span>✏️ Edit Jam & Durasi Pakan</span>
+            <span>Edit Jam &amp; Durasi Pakan</span>
           </div>
           <div class="schedule-edit-inputs">
             <div class="schedule-edit-field">
@@ -1129,7 +1129,7 @@ function renderSchedules() {
         </div>
         <div class="schedule-actions">
           <button class="btn-icon-edit btn-edit-schedule" data-id="${item.id}" title="Edit Jam & Durasi Pakan" aria-label="Edit">
-            ✏️ Edit
+            Edit
           </button>
           <label class="switch" title="${item.enabled ? 'Nonaktifkan' : 'Aktifkan'}">
             <input type="checkbox" ${item.enabled ? 'checked' : ''} data-id="${item.id}" class="schedule-toggle">
@@ -1448,7 +1448,7 @@ function renderWaterReadingsList() {
     const tempDisplay = (item.temp !== null && item.temp !== '--' && !isNaN(item.temp)) ? `${item.temp}°C` : '--';
     row.innerHTML = `
       <div class="reading-time-col">
-        <span class="reading-clock">🕒 ${item.time}</span>
+        <span class="reading-clock">${item.time}</span>
       </div>
       <div class="reading-info-col">
         <div class="reading-data">
@@ -2231,15 +2231,15 @@ function renderFishUI() {
             <span class="fish-latin">${fish.latinName || 'Spesies Kolam / Akuarium'}</span>
             <p class="fish-card-desc">${fish.desc}</p>
             <div class="fish-specs-row">
-              <span class="fish-spec-chip highlight">🌡️ Suhu: ${fish.tempMin} - ${fish.tempMax} °C</span>
-              <span class="fish-spec-chip">💧 Keruh: &lt; ${fish.turbidityMax}%</span>
-              <span class="fish-spec-chip">🌾 ${fish.feedDesc}</span>
+              <span class="fish-spec-chip highlight">Suhu: ${fish.tempMin} - ${fish.tempMax} °C</span>
+              <span class="fish-spec-chip">Keruh: &lt; ${fish.turbidityMax}%</span>
+              <span class="fish-spec-chip">${fish.feedDesc}</span>
             </div>
           </div>
         </div>
         <div class="fish-card-actions">
           ${isSelected
-          ? '<button type="button" class="btn btn-sm btn-primary" disabled style="opacity:0.9; cursor:default;">✅ Terpilih</button>'
+          ? '<button type="button" class="btn btn-sm btn-primary" disabled style="opacity:0.9; cursor:default;">Aktif</button>'
           : `<button type="button" class="btn btn-sm btn-outline btn-select-fish" data-fish-id="${fish.id}">Pilih Ikan</button>`
         }
           ${!['koki', 'guppy', 'ikan-mas'].includes(fish.id)
@@ -2431,7 +2431,7 @@ function renderFeedChart() {
   if (chartFeedTargetGram) chartFeedTargetGram.textContent = `(~${targetGrams} gram)`;
   if (chartFeedPercentVal) chartFeedPercentVal.textContent = `${percent}%`;
   if (chartFeedRemainingVal) {
-    chartFeedRemainingVal.textContent = remainingGrams > 0 ? `Sisa: ${remainingSeconds} detik` : 'Target Tercapai! 🎉';
+    chartFeedRemainingVal.textContent = remainingGrams > 0 ? `Sisa: ${remainingSeconds} detik` : 'Target Tercapai';
   }
 
   // Render Diagram Batang Sesi
@@ -2521,11 +2521,11 @@ function renderFeedChart() {
   if (feedChartFooterNote) {
     const activeFish = getActiveFish();
     if (percent >= 100) {
-      feedChartFooterNote.innerHTML = `✅ <span>Target pakan harian <strong>${activeFish.name}</strong> telah terpenuhi (${todaySeconds} detik). Jaga kolam tetap bersih dari sisa pakan.</span>`;
+      feedChartFooterNote.innerHTML = `<span>Target pakan harian <strong>${activeFish.name}</strong> telah terpenuhi (${todaySeconds} detik). Jaga kolam tetap bersih dari sisa pakan.</span>`;
     } else if (percent >= 50) {
-      feedChartFooterNote.innerHTML = `💡 <span>Konsumsi pakan <strong>${activeFish.name}</strong> berjalan baik (${percent}%). Tersisa <strong>${remainingSeconds} detik</strong> untuk sesi berikutnya.</span>`;
+      feedChartFooterNote.innerHTML = `<span>Konsumsi pakan <strong>${activeFish.name}</strong> berjalan baik (${percent}%). Tersisa <strong>${remainingSeconds} detik</strong> untuk sesi berikutnya.</span>`;
     } else {
-      feedChartFooterNote.innerHTML = `🌾 <span>Kebutuhan harian <strong>${activeFish.name}</strong> baru terpenuhi ${percent}%. Pastikan dispenser berjalan sesuai jadwal otomatis.</span>`;
+      feedChartFooterNote.innerHTML = `<span>Kebutuhan harian <strong>${activeFish.name}</strong> baru terpenuhi ${percent}%. Pastikan dispenser berjalan sesuai jadwal otomatis.</span>`;
     }
   }
 }
