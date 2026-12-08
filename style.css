@@ -3574,12 +3574,26 @@ body {
   color: var(--text-main);
 }
 
-.theme-icon-sun,
-.theme-icon-moon {
+.theme-icon-sun {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #52525b;
+  color: #b46914;
+}
+
+.theme-icon-moon {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  color: #f4f4f5;
+}
+
+body.dark-theme .theme-icon-sun {
+  display: none;
+}
+
+body.dark-theme .theme-icon-moon {
+  display: inline-flex;
 }
 
 /* Greeting Dashboard Tanpa Kotak Berat (Clean Editorial Header) */
@@ -4047,9 +4061,16 @@ body.dark-theme .theme-toggle-btn:hover {
   color: #f4f4f5;
 }
 
-body.dark-theme .theme-icon-sun,
+body.dark-theme .theme-toggle-track {
+  background-color: #26787c;
+}
+
+body.dark-theme .theme-toggle-thumb {
+  background-color: #14171d;
+}
+
 body.dark-theme .theme-icon-moon {
-  color: #f4f4f5;
+  color: #7cc4c6;
 }
 
 body.dark-theme .connection-status {
