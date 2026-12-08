@@ -3561,6 +3561,28 @@ body {
   box-shadow: 0 0 0 3px rgba(34, 160, 107, 0.16);
 }
 
+.status-dot.offline {
+  background-color: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.16);
+}
+
+.status-dot.checking {
+  background-color: #9ca3af;
+  box-shadow: 0 0 0 3px rgba(156, 163, 175, 0.18);
+  animation: statusPulseChecking 1.6s ease-in-out infinite;
+}
+
+@keyframes statusPulseChecking {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+}
+
 .theme-toggle-btn {
   background-color: var(--bg-card);
   border: 1px solid var(--border);

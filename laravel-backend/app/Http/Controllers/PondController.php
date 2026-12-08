@@ -77,7 +77,8 @@ class PondController extends Controller
                 'last_feed_time' => $control['last_feed_time'] ?? '-'
             ],
             'schedules'    => is_array($schedules) ? array_values($schedules) : [],
-            'updated_at'   => $sensors['updated_at'] ?? now()->toDateTimeString()
+            'uptime_sec'   => isset($sensors['uptime_sec']) ? (int)$sensors['uptime_sec'] : null,
+            'updated_at'   => $sensors['updated_at'] ?? null
         ]);
     }
 

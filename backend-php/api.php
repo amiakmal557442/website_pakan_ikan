@@ -97,7 +97,8 @@ try {
                     'last_feed_time' => $control['last_feed_time'] ?? '-'
                 ],
                 'schedules'    => array_values($schedules),
-                'updated_at'   => $sensors['updated_at'] ?? date('Y-m-d H:i:s')
+                'uptime_sec'   => (isset($sensors['uptime_sec']) && $sensors['uptime_sec'] !== null) ? intval($sensors['uptime_sec']) : null,
+                'updated_at'   => $sensors['updated_at'] ?? null
             ];
 
             echo json_encode($response, JSON_PRETTY_PRINT);

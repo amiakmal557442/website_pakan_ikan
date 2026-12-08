@@ -1511,8 +1511,51 @@ function addWaterReading(temp, turb, timeStr) {
 // ========================================================
 // 11. MONITORING SENSOR & INTEGRASI ARDUINO
 // ========================================================
+// Pelacakan detak (heartbeat) ESP32 secara realtime agar indikator
+// hanya berwarna hijau saat ESP32 benar-benar menyala & aktif mengirim data.
+let espLastHeartbeatKey = null;
+let espMonitorStartedAt = 0;
+let espLastActiveAt = 0;
+let espIsLive = false;
+let espConnectionState = 'checking'; // 'checking' | 'online' | 'offline'
+let espConnectionNote = null;
+
+function extractEspUptimeSec(data) {
+  if (!data || typeof data !== 'object') return null;
+  if (data.uptime_sec !== undefined && data.uptime_sec !== null && !isNaN(Number(data.uptime_sec))) {
+    return Number(data.uptime_sec);
+  }
+  if (typeof data.updated_at === 'string') {
+    const match = data.updated_at.match(/\((\d+)s\)/);
+    if (match) return Number(match[1]);
+  }
+  return null;
+}
+
+function buildEspHeartbeatKey(data) {
+  if (!data || typeof data !== 'object') return null;
+  const uptime = extractEspUptimeSec(data);
+  const updatedAt = (typeof data.updated_at === 'string' && data.updated_at.trim()) ? data.updated_at.trim() : '';
+  if (uptime === null && !updatedAt) return null;
+  return `${uptime !== null ? uptime : ''}|${updatedAt}`;
+}
+
 function startSensorMonitoring() {
   if (dataFetchTimer) clearInterval(dataFetchTimer);
+
+  // Reset pelacak heartbeat setiap kali monitoring dimulai / ganti mode
+  espLastHeartbeatKey = null;
+  espMonitorStartedAt = Date.now();
+  espLastActiveAt = 0;
+  espIsLive = false;
+  updateConnectionBadge('checking');
+
+  const intervalSec = (appState.mode === 'firebase' ? (appState.fbRefreshInterval || 3) : (appState.refreshInterval || 3)) * 1000;
+  // ESP32 mengunggah data tiap 4 detik:
+  // - Grace awal >= 10 detik untuk menunggu minimal 1-2 perubahan uptime_sec saat halaman dibuka
+  // - Timeout aktif >= 14 detik sebelum beralih otomatis ke Offline jika ESP32 mati/terputus
+  const initGraceMs = Math.max(10000, intervalSec * 2 + 4000);
+  const offlineTimeoutMs = Math.max(14000, intervalSec * 3 + 5000);
 
   const fetchLoop = async () => {
     if (appState.mode === 'firebase') {
@@ -1574,6 +1617,7 @@ function startSensorMonitoring() {
                   feed_count_today: (rawData.feed_count_today !== undefined && rawData.feed_count_today !== null) ? Number(rawData.feed_count_today) : undefined,
                   feed_date: rawData.feed_date || null,
                   sugenoScore: rawData.sugenoScore ?? null,
+                  uptime_sec: (rawData.uptime_sec !== undefined && rawData.uptime_sec !== null && !isNaN(Number(rawData.uptime_sec))) ? Number(rawData.uptime_sec) : null,
                   updated_at: rawData.updated_at ?? null
                 };
                 isOk = true;
@@ -1618,21 +1662,60 @@ function startSensorMonitoring() {
           }
 
           renderFeedMetrics();
-          updateConnectionBadge(true, data.updated_at);
+
+          // Verifikasi keaktifan ESP32 secara realtime berdasarkan perubahan heartbeat (uptime_sec / updated_at)
+          const nowMs = Date.now();
+          const heartbeatKey = buildEspHeartbeatKey(data);
+          const uptimeSec = extractEspUptimeSec(data);
+
+          if (!heartbeatKey) {
+            // Data belum memiliki penanda heartbeat ESP32
+            espIsLive = false;
+            updateConnectionBadge(nowMs - espMonitorStartedAt >= initGraceMs ? 'offline' : 'checking', 'ESP32 Offline');
+          } else if (espLastHeartbeatKey === null) {
+            // Pembacaan pertama hanya disimpan sebagai patokan (bisa jadi data lama saat ESP32 sudah mati)
+            espLastHeartbeatKey = heartbeatKey;
+            if (nowMs - espMonitorStartedAt >= initGraceMs) {
+              updateConnectionBadge('offline', 'ESP32 Offline');
+            } else {
+              updateConnectionBadge('checking');
+            }
+          } else if (heartbeatKey !== espLastHeartbeatKey) {
+            // Heartbeat berubah -> ESP32 benar-benar menyala dan aktif mengirim data baru!
+            espLastHeartbeatKey = heartbeatKey;
+            espLastActiveAt = nowMs;
+            espIsLive = true;
+            updateConnectionBadge('online', uptimeSec !== null ? `${uptimeSec}s` : null);
+          } else if (espIsLive) {
+            // Heartbeat belum berubah sejak terakhir kali aktif
+            if (nowMs - espLastActiveAt > offlineTimeoutMs) {
+              espIsLive = false;
+              updateConnectionBadge('offline', 'ESP32 Offline');
+            }
+          } else {
+            // Belum pernah terdeteksi aktif sejak halaman dibuka
+            if (nowMs - espMonitorStartedAt >= initGraceMs) {
+              updateConnectionBadge('offline', 'ESP32 Offline');
+            } else {
+              updateConnectionBadge('checking');
+            }
+          }
+
           renderWaterTextSummary();
 
-          const nowMs = Date.now();
           if (nowMs - lastWaterLogTime >= 30000 || lastWaterLogTime === 0) {
             lastWaterLogTime = nowMs;
             const timeLabel = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
             addWaterReading(appState.currentTemp, appState.currentTurbidity, timeLabel);
           }
         } else {
-          updateConnectionBadge(false);
+          espIsLive = false;
+          updateConnectionBadge('offline', 'Firebase Offline');
         }
       } catch (e) {
         console.warn('Gagal membaca data dari Firebase:', e);
-        updateConnectionBadge(false);
+        espIsLive = false;
+        updateConnectionBadge('offline', 'Firebase Offline');
       }
     } else if (appState.mode === 'hardware') {
       try {
@@ -1661,7 +1744,8 @@ function startSensorMonitoring() {
           }
           renderFeedMetrics();
 
-          updateConnectionBadge(true);
+          espIsLive = true;
+          updateConnectionBadge('online');
           renderWaterTextSummary();
 
           // Catat ke riwayat teks berkala (setiap 30 detik agar rapi)
@@ -1672,11 +1756,13 @@ function startSensorMonitoring() {
             addWaterReading(appState.currentTemp, appState.currentTurbidity, timeLabel);
           }
         } else {
-          updateConnectionBadge(false);
+          espIsLive = false;
+          updateConnectionBadge('offline');
         }
       } catch (e) {
         console.warn('Gagal membaca data dari Arduino:', e);
-        updateConnectionBadge(false);
+        espIsLive = false;
+        updateConnectionBadge('offline');
       }
     } else {
       // Mode Simulasi: berikan sedikit fluktuasi alami yang realistis
@@ -1728,25 +1814,44 @@ function startSensorMonitoring() {
     }
   };
 
+  // Lakukan pembacaan awal segera untuk menangkap patokan heartbeat ESP32 tanpa menunggu interval pertama
+  fetchLoop();
   // Jalankan interval sesuai mode
-  const intervalSec = (appState.mode === 'firebase' ? (appState.fbRefreshInterval || 3) : (appState.refreshInterval || 3)) * 1000;
   dataFetchTimer = setInterval(fetchLoop, intervalSec);
 }
 
-function updateConnectionBadge(isOnline = true, timeNote = null) {
+function updateConnectionBadge(status = espConnectionState, detailNote = espConnectionNote) {
+  if (!connectionBadgeEl) return;
+
+  // Kompatibilitas mundur jika dipanggil dengan boolean true/false
+  let normalizedStatus = status;
+  if (status === true) normalizedStatus = 'online';
+  else if (status === false) normalizedStatus = 'offline';
+  else if (status !== 'online' && status !== 'offline' && status !== 'checking') {
+    normalizedStatus = 'checking';
+  }
+
+  espConnectionState = normalizedStatus;
+  espConnectionNote = detailNote;
+
   if (appState.mode === 'hardware') {
-    if (isOnline) {
-      connectionBadgeEl.innerHTML = `<span class="status-dot online"></span> <span>ESP32 Terhubung</span>`;
+    if (normalizedStatus === 'online') {
+      connectionBadgeEl.innerHTML = `<span class="status-dot online"></span> <span id="connectionText">ESP32 Terhubung</span>`;
+    } else if (normalizedStatus === 'checking') {
+      connectionBadgeEl.innerHTML = `<span class="status-dot checking"></span> <span id="connectionText">Menghubungkan ESP32...</span>`;
     } else {
-      connectionBadgeEl.innerHTML = `<span class="status-dot offline"></span> <span>Arduino Tidak Terjangkau</span>`;
+      connectionBadgeEl.innerHTML = `<span class="status-dot offline"></span> <span id="connectionText">ESP32 Offline</span>`;
     }
   } else {
-    // Mode Firebase (Cloud Realtime)
-    if (isOnline) {
-      const extra = timeNote ? ` (${timeNote})` : ' (Aktif)';
-      connectionBadgeEl.innerHTML = `<span class="status-dot online"></span> <span>Firebase Live${extra}</span>`;
+    // Mode Firebase (Cloud Realtime dengan deteksi heartbeat ESP32)
+    if (normalizedStatus === 'online') {
+      const suffix = detailNote ? ` (${detailNote})` : '';
+      connectionBadgeEl.innerHTML = `<span class="status-dot online"></span> <span id="connectionText">ESP32 Online${suffix}</span>`;
+    } else if (normalizedStatus === 'checking') {
+      connectionBadgeEl.innerHTML = `<span class="status-dot checking"></span> <span id="connectionText">Memeriksa ESP32...</span>`;
     } else {
-      connectionBadgeEl.innerHTML = `<span class="status-dot offline"></span> <span>Firebase Offline</span>`;
+      const offlineLabel = (typeof detailNote === 'string' && detailNote.trim()) ? detailNote.trim() : 'ESP32 Offline';
+      connectionBadgeEl.innerHTML = `<span class="status-dot offline"></span> <span id="connectionText">${offlineLabel}</span>`;
     }
   }
 }
