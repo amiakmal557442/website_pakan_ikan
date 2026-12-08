@@ -243,7 +243,19 @@ const storageBarEl = document.getElementById('storageBar');
 const storageDistanceBadge = document.getElementById('storageDistanceBadge');
 const storageSensorInfo = document.getElementById('storageSensorInfo');
 const storageUnitEl = document.getElementById('storageUnit');
+const storagePercentRightEl = document.getElementById('storagePercentRight');
 const btnRefill = document.getElementById('btnRefill');
+
+// Ringkasan Konsumsi & Status Perangkat (Realtime)
+const feedChartTargetBadgeEl = document.getElementById('feedChartTargetBadge');
+const feedChartTotalSummaryEl = document.getElementById('feedChartTotalSummary');
+const devStatusEspDot = document.getElementById('devStatusEspDot');
+const devStatusEspText = document.getElementById('devStatusEspText');
+const devStatusServoDot = document.getElementById('devStatusServoDot');
+const devStatusServoText = document.getElementById('devStatusServoText');
+const devStatusSensorDot = document.getElementById('devStatusSensorDot');
+const devStatusSensorText = document.getElementById('devStatusSensorText');
+let isServoDispensingNow = false;
 
 // Banner & Waktu
 const currentDateTimeEl = document.getElementById('currentDateTime');
@@ -592,9 +604,9 @@ function initDateTime() {
     const now = new Date();
     const optionsDate = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
     const dateStr = now.toLocaleDateString('id-ID', optionsDate);
-    const timeStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const timeStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
 
-    currentDateTimeEl.textContent = `${dateStr} • Pukul ${timeStr}`;
+    currentDateTimeEl.textContent = `${dateStr} • ${timeStr}`;
 
     // Cek jadwal pakan per menit
     checkScheduledFeed(now);
@@ -630,14 +642,15 @@ function updateTemperature(val) {
     appState.currentTemp = null;
     tempValueEl.textContent = '--';
     tempStatusEl.className = 'status-pill status-alert';
-    tempStatusEl.textContent = 'Sensor Tidak Terdeteksi';
+    tempStatusEl.textContent = 'Sensor Terputus';
     tempBarEl.style.width = '0%';
-    tempBarEl.style.backgroundColor = '#dc2626';
+    tempBarEl.style.backgroundColor = '#cc2e2e';
+    updateDeviceStatusPanel();
     return;
   }
 
   appState.currentTemp = parseFloat(Number(val).toFixed(1));
-  tempValueEl.textContent = appState.currentTemp.toFixed(1);
+  tempValueEl.textContent = appState.currentTemp.toFixed(1).replace('.', ',');
 
   // Status Suhu disesuaikan dengan tipe ikan yang aktif
   const temp = appState.currentTemp;
@@ -645,9 +658,9 @@ function updateTemperature(val) {
   const minT = activeFish.tempMin || 24;
   const maxT = activeFish.tempMax || 28;
 
-  let statusText = `Ideal (${activeFish.name})`;
+  let statusText = 'Ideal';
   let pillClass = 'status-safe';
-  let barPercent = Math.min(100, Math.max(10, ((temp - 15) / (35 - 15)) * 100));
+  let barPercent = Math.min(96, Math.max(8, ((temp - 15) / (35 - 15)) * 100));
 
   if (temp < minT - 2) {
     statusText = `Sangat Dingin (< ${minT}°C)`;
@@ -656,7 +669,7 @@ function updateTemperature(val) {
     statusText = `Dingin (< ${minT}°C)`;
     pillClass = 'status-warn';
   } else if (temp >= minT && temp <= maxT) {
-    statusText = `Normal (Ideal ${activeFish.name})`;
+    statusText = 'Ideal';
     pillClass = 'status-safe';
   } else if (temp > maxT && temp <= maxT + 2.5) {
     statusText = `Mulai Hangat (> ${maxT}°C)`;
@@ -671,12 +684,13 @@ function updateTemperature(val) {
   tempBarEl.style.width = `${barPercent}%`;
 
   if (temp > maxT + 2 || temp < minT - 1.5) {
-    tempBarEl.style.backgroundColor = '#dc2626';
+    tempBarEl.style.backgroundColor = '#cc2e2e';
   } else if (temp >= minT && temp <= maxT) {
-    tempBarEl.style.backgroundColor = '#16a34a';
+    tempBarEl.style.backgroundColor = '#187a7c';
   } else {
-    tempBarEl.style.backgroundColor = '#0284c7';
+    tempBarEl.style.backgroundColor = '#c07718';
   }
+  updateDeviceStatusPanel();
 }
 
 /**
@@ -691,18 +705,18 @@ function updateTurbidity(val) {
   const maxTurb = activeFish.turbidityMax || 30;
   const dangerTurb = maxTurb + 15;
 
-  let statusText = `Air Jernih (Ideal ${activeFish.name})`;
+  let statusText = 'Air jernih';
   let pillClass = 'status-safe';
-  let barPercent = Math.min(100, Math.max(10, (ntu / 100) * 100));
+  let barPercent = Math.min(96, Math.max(4, (ntu / 100) * 100));
 
   if (ntu > dangerTurb) {
-    statusText = `Air Keruh (Bahaya > ${dangerTurb}%)`;
+    statusText = `Air keruh (> ${dangerTurb}%)`;
     pillClass = 'status-alert';
   } else if (ntu > maxTurb) {
-    statusText = `Melebihi Batas (${maxTurb}%)`;
+    statusText = `Sedikit keruh (> ${maxTurb}%)`;
     pillClass = 'status-warn';
   } else {
-    statusText = `Air Jernih (< ${maxTurb}%)`;
+    statusText = 'Air jernih';
     pillClass = 'status-safe';
   }
 
@@ -711,11 +725,11 @@ function updateTurbidity(val) {
   turbidityBarEl.style.width = `${barPercent}%`;
 
   if (ntu > dangerTurb) {
-    turbidityBarEl.style.backgroundColor = '#dc2626';
+    turbidityBarEl.style.backgroundColor = '#cc2e2e';
   } else if (ntu > maxTurb) {
-    turbidityBarEl.style.backgroundColor = '#d97706';
+    turbidityBarEl.style.backgroundColor = '#c07718';
   } else {
-    turbidityBarEl.style.backgroundColor = '#0284c7';
+    turbidityBarEl.style.backgroundColor = '#187a7c';
   }
 }
 
@@ -735,18 +749,19 @@ function renderFeedMetrics() {
 
   // Pakan Hari Ini
   feedTodayValueEl.textContent = feedToday;
-  feedTargetLabelEl.textContent = `${dailyTarget}g`;
-  feedCountTodayEl.textContent = `${feedCount} kali`;
+  feedTargetLabelEl.textContent = `${dailyTarget} gram`;
+  if (feedCountTodayEl) feedCountTodayEl.textContent = `${feedCount} kali`;
 
   const percentToday = dailyTarget > 0 ? Math.min(100, Math.round((feedToday / dailyTarget) * 100)) : 0;
   feedPercentTodayEl.textContent = `${percentToday}%`;
   feedTodayBarEl.style.width = `${percentToday}%`;
+  feedTodayBarEl.style.backgroundColor = '#187a7c';
 
   // Sisa di Tabung Dispenser (Sensor Ultrasonik HC-SR04)
   // Kalibrasi tabung: 2,1 cm = 100% penuh (360g), 10,16 cm = 0% kosong (10,0 cm = ~2%)
-  const distCm = (appState.foodDistanceCm !== undefined && appState.foodDistanceCm !== null && !isNaN(appState.foodDistanceCm)) 
+  const distCm = (appState.foodDistanceCm !== undefined && appState.foodDistanceCm !== null && !isNaN(appState.foodDistanceCm))
     ? parseFloat(appState.foodDistanceCm) : 3.3;
-  
+
   let storagePercent;
   if (appState.foodLevelPercent !== undefined && appState.foodLevelPercent !== null && !isNaN(appState.foodLevelPercent)) {
     storagePercent = Math.max(0, Math.min(100, Math.round(appState.foodLevelPercent)));
@@ -762,29 +777,36 @@ function renderFeedMetrics() {
   appState.storageRemaining = estGrams;
   appState.foodLevelPercent = storagePercent;
 
-  // Tampilkan angka persentase utama & jarak cm
-  storageGramsEl.textContent = storagePercent;
-  if (storageUnitEl) storageUnitEl.textContent = '%';
-  if (storageDistanceBadge) storageDistanceBadge.textContent = `(${distCm.toFixed(1)} cm)`;
+  // Tampilkan jarak ultrasonik (cm) sebagai nilai utama dan persentase di sisi kanan progress bar
+  storageGramsEl.textContent = distCm.toFixed(1).replace('.', ',');
+  if (storageUnitEl) storageUnitEl.textContent = 'cm';
+  if (storageDistanceBadge) storageDistanceBadge.textContent = `(${storagePercent}%)`;
+  if (storagePercentRightEl) storagePercentRightEl.textContent = `${storagePercent}%`;
 
   if (storageSensorInfo) {
-    storageSensorInfo.textContent = `${distCm.toFixed(1)} cm (~${estGrams} / ${maxCapacity} gr)`;
+    storageSensorInfo.textContent = `(~${estGrams} / ${maxCapacity} gr)`;
   }
 
   storageBarEl.style.width = `${storagePercent}%`;
 
   if (storagePercent <= 15) {
-    storageStatusEl.className = 'status-pill status-alert';
-    storageStatusEl.textContent = distCm >= 10.16 ? `Tabung Kosong (${storagePercent}%)` : `Kritis (${storagePercent}%) - Segera Isi`;
-    storageBarEl.style.backgroundColor = '#dc2626';
+    if (storageStatusEl) {
+      storageStatusEl.className = 'status-pill status-alert';
+      storageStatusEl.textContent = distCm >= 10.16 ? `Tabung Kosong (${storagePercent}%)` : `Kritis (${storagePercent}%)`;
+    }
+    storageBarEl.style.backgroundColor = '#cc2e2e';
   } else if (storagePercent <= 30) {
-    storageStatusEl.className = 'status-pill status-warn';
-    storageStatusEl.textContent = `Tersisa ${storagePercent}%`;
-    storageBarEl.style.backgroundColor = '#d97706';
+    if (storageStatusEl) {
+      storageStatusEl.className = 'status-pill status-warn';
+      storageStatusEl.textContent = `Tersisa ${storagePercent}%`;
+    }
+    storageBarEl.style.backgroundColor = '#c07718';
   } else {
-    storageStatusEl.className = 'status-pill status-safe';
-    storageStatusEl.textContent = `Kapasitas ${storagePercent}%`;
-    storageBarEl.style.backgroundColor = '#0c8599';
+    if (storageStatusEl) {
+      storageStatusEl.className = 'status-pill status-safe';
+      storageStatusEl.textContent = `Kapasitas ${storagePercent}%`;
+    }
+    storageBarEl.style.backgroundColor = '#187a7c';
   }
 
   // Perbarui Diagram Perbandingan Pakan
@@ -847,7 +869,7 @@ function updateFeedButtonCooldownUI() {
   if (onCooldown) {
     btnDispenseFeed.disabled = true;
     btnDispenseFeed.classList.add('btn-cooldown');
-    btnDispenseFeed.innerHTML = `<span class="btn-icon">⏳</span> Jeda Pakan: ${formatCooldownTimer(remaining)}`;
+    btnDispenseFeed.innerHTML = `<span>Jeda Pakan: ${formatCooldownTimer(remaining)}</span>`;
 
     if (feedCooldownBox) {
       feedCooldownBox.style.display = 'block';
@@ -862,7 +884,7 @@ function updateFeedButtonCooldownUI() {
   } else {
     btnDispenseFeed.disabled = false;
     btnDispenseFeed.classList.remove('btn-cooldown');
-    btnDispenseFeed.innerHTML = 'Keluarkan Pakan';
+    btnDispenseFeed.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l1 3v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V7l1-3z"></path><path d="M9 4V2h6v2"></path><circle cx="10" cy="14" r="1"></circle><circle cx="14" cy="14" r="1"></circle><circle cx="12" cy="11.5" r="1"></circle></svg><span>Keluarkan Pakan</span>`;
 
     if (feedCooldownBox) {
       feedCooldownBox.style.display = 'none';
@@ -891,6 +913,8 @@ async function dispenseFeed(grams, source = 'Manual') {
   const servoCycles = 3;
 
   // Tampilkan loading / status servo
+  isServoDispensingNow = true;
+  updateDeviceStatusPanel();
   feedActionProgress.style.display = 'flex';
   btnDispenseFeed.disabled = true;
   feedActionStatusText.textContent = source === 'Manual'
@@ -1038,6 +1062,8 @@ async function dispenseFeed(grams, source = 'Manual') {
         : `Berhasil! Pakan selesai dituangkan (${formatFeedDuration(grams)}).`;
       setTimeout(() => {
         feedActionProgress.style.display = 'none';
+        isServoDispensingNow = false;
+        updateDeviceStatusPanel();
         updateFeedButtonCooldownUI();
       }, 1500);
     }, durationMs);
@@ -1045,6 +1071,8 @@ async function dispenseFeed(grams, source = 'Manual') {
     return true;
   } else {
     feedActionProgress.style.display = 'none';
+    isServoDispensingNow = false;
+    updateDeviceStatusPanel();
     updateFeedButtonCooldownUI();
     return false;
   }
@@ -1136,20 +1164,35 @@ function renderSchedules() {
       itemEl.className = `schedule-item ${item.enabled ? '' : 'disabled'}`;
       itemEl.innerHTML = `
         <div class="schedule-left">
-          <span class="schedule-time">${item.time}</span>
-          <span class="schedule-grams" data-id="${item.id}" title="Klik untuk mengedit durasi pakan">
-            Durasi: <strong>${formatFeedDuration(item.grams)}</strong>
+          <span class="schedule-time-wrap">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"></circle>
+              <polyline points="12 7 12 12 15 14"></polyline>
+            </svg>
+            <span class="schedule-time">${item.time}</span>
+          </span>
+          <span class="schedule-grams" data-id="${item.id}" title="Durasi servo ${formatFeedDuration(item.grams)} — klik untuk edit">
+            <strong>${item.grams} gram</strong>
           </span>
         </div>
         <div class="schedule-actions">
-          <button class="btn-icon-edit btn-edit-schedule" data-id="${item.id}" title="Edit Jam & Durasi Pakan" aria-label="Edit">
-            Edit
-          </button>
+          <span class="schedule-status-label ${item.enabled ? '' : 'inactive'}">${item.enabled ? 'Aktif' : 'Nonaktif'}</span>
           <label class="switch" title="${item.enabled ? 'Nonaktifkan' : 'Aktifkan'}">
             <input type="checkbox" ${item.enabled ? 'checked' : ''} data-id="${item.id}" class="schedule-toggle">
             <span class="slider"></span>
           </label>
-          <button class="btn-icon-danger btn-delete-schedule" data-id="${item.id}" title="Hapus Jadwal" aria-label="Hapus">✕</button>
+          <button type="button" class="btn-schedule-subtle btn-edit-schedule" data-id="${item.id}" title="Edit Jam &amp; Takaran" aria-label="Edit jadwal">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+            </svg>
+          </button>
+          <button type="button" class="btn-schedule-subtle btn-delete-schedule" data-id="${item.id}" title="Hapus Jadwal" aria-label="Hapus jadwal">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
         </div>
       `;
     }
@@ -1820,6 +1863,58 @@ function startSensorMonitoring() {
   dataFetchTimer = setInterval(fetchLoop, intervalSec);
 }
 
+function updateDeviceStatusPanel() {
+  if (!devStatusEspDot || !devStatusEspText) return;
+
+  // 1. ESP32 (sinkron langsung dengan status koneksi realtime)
+  if (espConnectionState === 'online') {
+    devStatusEspDot.className = 'device-dot online';
+    devStatusEspText.textContent = 'Terhubung';
+  } else if (espConnectionState === 'checking') {
+    devStatusEspDot.className = 'device-dot checking';
+    devStatusEspText.textContent = 'Memeriksa';
+  } else {
+    devStatusEspDot.className = 'device-dot offline';
+    devStatusEspText.textContent = 'Offline';
+  }
+
+  // 2. Servo (bergerak / siap / menunggu / offline)
+  if (devStatusServoDot && devStatusServoText) {
+    if (isServoDispensingNow) {
+      devStatusServoDot.className = 'device-dot warn';
+      devStatusServoText.textContent = 'Bergerak';
+    } else if (espConnectionState === 'online') {
+      devStatusServoDot.className = 'device-dot online';
+      devStatusServoText.textContent = 'Siap';
+    } else if (espConnectionState === 'checking') {
+      devStatusServoDot.className = 'device-dot checking';
+      devStatusServoText.textContent = 'Menunggu';
+    } else {
+      devStatusServoDot.className = 'device-dot offline';
+      devStatusServoText.textContent = 'Offline';
+    }
+  }
+
+  // 3. Sensor (DS18B20 + Turbidity + HC-SR04)
+  if (devStatusSensorDot && devStatusSensorText) {
+    if (espConnectionState === 'online') {
+      if (appState.currentTemp === null || isNaN(appState.currentTemp)) {
+        devStatusSensorDot.className = 'device-dot warn';
+        devStatusSensorText.textContent = 'Cek Suhu';
+      } else {
+        devStatusSensorDot.className = 'device-dot online';
+        devStatusSensorText.textContent = 'Aktif';
+      }
+    } else if (espConnectionState === 'checking') {
+      devStatusSensorDot.className = 'device-dot checking';
+      devStatusSensorText.textContent = 'Memeriksa';
+    } else {
+      devStatusSensorDot.className = 'device-dot offline';
+      devStatusSensorText.textContent = 'Offline';
+    }
+  }
+}
+
 function updateConnectionBadge(status = espConnectionState, detailNote = espConnectionNote) {
   if (!connectionBadgeEl) return;
 
@@ -1854,6 +1949,8 @@ function updateConnectionBadge(status = espConnectionState, detailNote = espConn
       connectionBadgeEl.innerHTML = `<span class="status-dot offline"></span> <span id="connectionText">${offlineLabel}</span>`;
     }
   }
+
+  updateDeviceStatusPanel();
 }
 
 // ========================================================
@@ -2360,15 +2457,15 @@ function renderFishUI() {
     activeFishPillText.textContent = active.name;
   }
 
-  // Update Label Rentang Skala Suhu di Kartu Suhu Air
-  if (tempLabelCold) tempLabelCold.textContent = `Dingin (<${active.tempMin}°C)`;
-  if (tempLabelIdeal) tempLabelIdeal.textContent = `Ideal (${active.tempMin}-${active.tempMax}°C)`;
-  if (tempLabelWarm) tempLabelWarm.textContent = `Panas (>${active.tempMax}°C)`;
+  // Update Label Rentang Skala Suhu di Kartu Suhu Air (ringkas & rapi)
+  if (tempLabelCold) tempLabelCold.textContent = `${active.tempMin}°C`;
+  if (tempLabelIdeal) tempLabelIdeal.textContent = 'Ideal';
+  if (tempLabelWarm) tempLabelWarm.textContent = `${active.tempMax + 4}°C`;
 
   // Update Label Rentang Skala Kekeruhan di Kartu Kekeruhan Air
-  if (turbLabelClear) turbLabelClear.textContent = `Jernih (<${maxTurb}%)`;
-  if (turbLabelModerate) turbLabelModerate.textContent = `Sedang (${maxTurb}-${dangerTurb}%)`;
-  if (turbLabelDirty) turbLabelDirty.textContent = `Keruh (>${dangerTurb}%)`;
+  if (turbLabelClear) turbLabelClear.textContent = '0%';
+  if (turbLabelModerate) turbLabelModerate.textContent = 'Jernih';
+  if (turbLabelDirty) turbLabelDirty.textContent = '100%';
 
   // Render Deretan Tombol Pill di Dashboard
   if (fishPillButtonsContainer) {
@@ -2608,7 +2705,7 @@ function renderFeedChart() {
   const remainingGrams = Math.max(0, targetGrams - todayGrams);
   const remainingSeconds = (remainingGrams / 10).toFixed(1).replace('.0', '').replace('.', ',');
 
-  // Update Statistik Angka
+  // Update Statistik Angka & Badge Target
   if (chartFeedTodayVal) chartFeedTodayVal.textContent = `${todaySeconds} detik`;
   if (chartFeedTodayGram) chartFeedTodayGram.textContent = `(~${todayGrams} gram)`;
   if (chartFeedTargetVal) chartFeedTargetVal.textContent = `${targetSeconds} detik`;
@@ -2617,33 +2714,34 @@ function renderFeedChart() {
   if (chartFeedRemainingVal) {
     chartFeedRemainingVal.textContent = remainingGrams > 0 ? `Sisa: ${remainingSeconds} detik` : 'Target Tercapai';
   }
+  if (feedChartTargetBadgeEl) {
+    feedChartTargetBadgeEl.textContent = `Target harian: ${targetGrams} gram`;
+  }
+  if (feedChartTotalSummaryEl) {
+    feedChartTotalSummaryEl.textContent = `${todayGrams} gram (${percent}%)`;
+  }
 
-  // Render Diagram Batang Sesi
+  // Render Diagram Batang Sesi (Horizontal Minimalis)
   if (feedBarsContainer) {
     feedBarsContainer.innerHTML = '';
 
     const sessions = [];
     if (Array.isArray(appState.schedules)) {
       appState.schedules.forEach((sch) => {
-        let name = 'Jadwal Rutin';
-        let barColor = 'bar-color-morning';
+        let label = 'Jadwal';
         const hour = parseInt((sch.time || '12:00').split(':')[0], 10);
         if (hour < 11) {
-          name = 'Sesi Pagi';
-          barColor = 'bar-color-morning';
+          label = 'Pagi';
         } else if (hour < 15) {
-          name = 'Sesi Siang';
-          barColor = 'bar-color-afternoon';
+          label = 'Siang';
         } else {
-          name = 'Sesi Sore';
-          barColor = 'bar-color-evening';
+          label = 'Sore';
         }
 
         sessions.push({
-          time: sch.time,
-          name: name,
+          label: `${label} (${sch.time})`,
           grams: sch.grams,
-          colorClass: barColor
+          isManual: false
         });
       });
     }
@@ -2651,35 +2749,28 @@ function renderFeedChart() {
     // Tambahkan sesi manual hanya jika benar-benar pernah diberikan secara manual hari ini
     if ((appState.feedManualToday || 0) > 0) {
       sessions.push({
-        time: 'Manual',
-        name: 'Dispenser Manual',
+        label: 'Manual',
         grams: appState.feedManualToday,
-        colorClass: 'bar-color-manual'
+        isManual: true
       });
     }
 
     if (sessions.length === 0) {
       feedBarsContainer.innerHTML = '<p class="section-desc" style="text-align:center; padding:1rem 0;">Belum ada jadwal pakan terdaftar.</p>';
     } else {
-      const maxGrams = Math.max(50, ...sessions.map(s => s.grams));
+      const maxGrams = Math.max(25, ...sessions.map(s => s.grams));
 
       sessions.forEach(session => {
-        const secVal = (session.grams / 10).toFixed(1).replace('.0', '').replace('.', ',');
-        const barPercent = Math.min(100, Math.max(12, Math.round((session.grams / maxGrams) * 100)));
+        const barPercent = Math.min(100, Math.max(14, Math.round((session.grams / maxGrams) * 86)));
 
         const row = document.createElement('div');
-        row.className = 'feed-bar-row';
+        row.className = 'feed-bar-minimal-row';
         row.innerHTML = `
-          <div class="feed-bar-header">
-            <span class="feed-bar-time">
-              <span class="legend-color-box ${session.colorClass}"></span>
-              <strong>${session.time}</strong> — ${session.name}
-            </span>
-            <span class="feed-bar-val"><strong>${secVal} detik</strong> (${session.grams}g)</span>
+          <span class="feed-bar-minimal-label">${session.label}</span>
+          <div class="feed-bar-minimal-track">
+            <div class="feed-bar-minimal-fill ${session.isManual ? 'is-manual' : ''}" style="width: ${barPercent}%;"></div>
           </div>
-          <div class="feed-bar-track">
-            <div class="feed-bar-fill ${session.colorClass}" style="width: ${barPercent}%;"></div>
-          </div>
+          <span class="feed-bar-minimal-val">${session.grams} gram</span>
         `;
         feedBarsContainer.appendChild(row);
       });
