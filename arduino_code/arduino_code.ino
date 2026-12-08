@@ -90,10 +90,11 @@ constexpr float TURBIDITY_ADC_MID   = 2100.0f; // 50% keruh (mulai keruh)
 constexpr float TURBIDITY_ADC_DIRTY = 900.0f;  // 100% keruh (sangat keruh/pekat)
 
 constexpr uint32_t FEED_INTERVAL_MS = 5UL * 60UL * 60UL * 1000UL; // Interval jeda pakan manual (5 jam)
-constexpr uint32_t DEFAULT_SERVO_OPEN_MS = 2500; // Durasi default pakan jika tidak ditentukan (2.5 detik)
-constexpr uint8_t  SERVO_CYCLES_COUNT    = 3;    // Jumlah gerakan buka-tutup servo setiap kali tombol pakan ditekan
-constexpr uint32_t SERVO_STEP_OPEN_MS    = 650UL; // Durasi katup servo terbuka tiap 1 gerakan (ms)
-constexpr uint32_t SERVO_STEP_CLOSE_MS   = 550UL; // Jeda servo menutup penuh antar gerakan (ms)
+constexpr uint32_t MAX_FEED_DELAY_MS = 24UL * 60UL * 60UL * 1000UL; // Batas maksimal penundaan pakan fuzzy (24 jam) agar ikan tidak kelaparan
+constexpr uint32_t DEFAULT_SERVO_OPEN_MS  = 2500; // Durasi total bukaan servo default (2.5 detik = 25g)
+constexpr uint8_t  SERVO_CYCLES_COUNT     = 3;    // Jumlah gerakan buka-tutup servo default
+constexpr uint32_t SERVO_MIN_STEP_OPEN_MS = 200UL; // Batas bawah durasi buka per gerakan agar servo sempat mencapai 70°
+constexpr uint32_t SERVO_STEP_CLOSE_MS    = 550UL; // Jeda servo menutup penuh antar gerakan (ms)
 constexpr int SERVO_CLOSED_DEG      = 0;     // Sudut servo tertutup rapat
 constexpr int SERVO_OPEN_DEG        = 70;     // Sudut servo terbuka menuang pakan
 
@@ -120,19 +121,24 @@ String activeFishName     = "Ikan Koki";
 float  fishTempMin        = 20.0f;
 float  fishTempMax        = 24.0f;
 float  fishTurbidityMax   = 25.0f; // Batas kekeruhan maksimal (%) sesuai tipe ikan
+float  feederGramPerSec   = 10.0f; // Hasil kalibrasi laju keluar pakan (gram per 1 detik bukaan servo)
 
 volatile bool feeding  = false;
 uint32_t feedStartedAt = 0;
 uint32_t currentFeedDurationMs = DEFAULT_SERVO_OPEN_MS;
+uint32_t currentFeedStepOpenMs = DEFAULT_SERVO_OPEN_MS / SERVO_CYCLES_COUNT;
 uint8_t  feedCycleCurrent = 0;
 uint8_t  feedCycleTarget  = SERVO_CYCLES_COUNT;
 bool     servoIsOpen      = false;
 uint32_t servoStepAt      = 0;
 uint32_t lastFeedAt    = 0;
+uint32_t fuzzyDelayStartedAt = 0; // Waktu awal penundaan pakan akibat skor fuzzy rendah
 uint32_t lastSampleAt  = 0;
 uint32_t lastUploadAt  = 0;
 uint32_t lastCheckTriggerAt = 0;
 uint32_t lastCheckFishProfileAt = 0;
+uint32_t wifiLostAt = 0;
+bool     wasWifiConnected = false;
 
 // Variabel Status & Animasi OLED
 bool         oledAvailable   = false;
@@ -292,13 +298,18 @@ void sampleSensors() {
   float foodForFuzzy = isfinite(foodLevelPercent) ? foodLevelPercent : 85.0f;
   sugenoScore = sugenoSuitability(tempForFuzzy, turbForFuzzy, foodForFuzzy);
 
-  // Status Teks Keputusan Logika Fuzzy Sugeno
+  // Status Teks Keputusan Logika Fuzzy Sugeno (Selaras dengan Pengaman Porsi Bertingkat)
+  const bool failsafeActive = (fuzzyDelayStartedAt > 0 && (millis() - fuzzyDelayStartedAt >= MAX_FEED_DELAY_MS));
   if (foodLevelPercent <= STOCK_MIN_PERCENT) {
     sugenoDecision = "Pakan Habis / Kritis (Ultrasonik)";
   } else if (sugenoScore >= 0.75f) {
-    sugenoDecision = "Sangat Layak (Kondisi Prima)";
-  } else if (sugenoScore >= 0.45f) {
-    sugenoDecision = "Cukup Layak (Porsi Standar)";
+    sugenoDecision = "Sangat Layak (Porsi Penuh 100%)";
+  } else if (sugenoScore >= 0.50f) {
+    sugenoDecision = "Cukup Layak (Porsi Sedang ~66%)";
+  } else if (sugenoScore >= 0.35f) {
+    sugenoDecision = "Waspada Air (Porsi Ringan ~33%)";
+  } else if (failsafeActive) {
+    sugenoDecision = "Failsafe Darurat (Porsi Minimal ~33%)";
   } else if (tempForFuzzy > fishTempMax + 2.5f) {
     sugenoDecision = "Tunda Pakan: Suhu Air Terlalu Hangat";
   } else if (tempForFuzzy < fishTempMin - 2.0f) {
@@ -308,6 +319,17 @@ void sampleSensors() {
   } else {
     sugenoDecision = "Tunda Pakan: Air Kolam Keruh";
   }
+}
+
+/**
+ * Menentukan jumlah siklus gerakan servo (1-3) berdasarkan skor Fuzzy Sugeno
+ * 0 = tunda sementara (menunggu kondisi air membaik atau batas failsafe 24 jam)
+ */
+uint8_t getFuzzyTargetCycles(float score) {
+  if (score >= 0.75f) return SERVO_CYCLES_COUNT; // Porsi penuh (3 siklus)
+  if (score >= 0.50f) return 2;                  // Porsi sedang (2 siklus)
+  if (score >= 0.35f) return 1;                  // Porsi ringan waspada (1 siklus)
+  return 0;                                      // Tunda sementara (< 0.35)
 }
 
 // ==============================================================================
@@ -335,11 +357,16 @@ void triggerFeederAction(uint32_t now, uint32_t durationMs, const char* reason, 
     return;
   }
 
-  // Validasi batas aman durasi & jumlah siklus gerakan servo
+  // Validasi batas aman durasi total bukaan & jumlah siklus gerakan servo
   if (durationMs == 0) durationMs = DEFAULT_SERVO_OPEN_MS;
   if (durationMs < 500) durationMs = 500;
   if (durationMs > 30000) durationMs = 30000;
   if (cycles == 0 || cycles > 10) cycles = SERVO_CYCLES_COUNT;
+
+  uint32_t stepOpenMs = durationMs / cycles;
+  if (stepOpenMs < SERVO_MIN_STEP_OPEN_MS) {
+    stepOpenMs = SERVO_MIN_STEP_OPEN_MS;
+  }
 
   if (!feeder.attached()) {
     feeder.setPeriodHertz(50);
@@ -347,15 +374,17 @@ void triggerFeederAction(uint32_t now, uint32_t durationMs, const char* reason, 
   }
 
   currentFeedDurationMs = durationMs;
+  currentFeedStepOpenMs = stepOpenMs;
   feedCycleTarget = cycles;
   feedCycleCurrent = 1;
   servoIsOpen = true;
   feedStartedAt = millis(); // Catat waktu tepat saat gerakan pertama servo dimulai
   servoStepAt = feedStartedAt;
   feeding = true;
+  fuzzyDelayStartedAt = 0; // Reset timer penundaan karena pakan sudah dijalankan
 
-  Serial.printf("[Feeder] >>> MEMULAI GERAKAN SERVO %u KALI (%s) - Gerakan 1/%u (BUKA)... <<<\n",
-                feedCycleTarget, reason, feedCycleTarget);
+  Serial.printf("[Feeder] >>> MEMULAI GERAKAN SERVO %u KALI (%s | buka %lu ms/gerakan, target total %lu ms) - Gerakan 1/%u (BUKA)... <<<\n",
+                feedCycleTarget, reason, currentFeedStepOpenMs, currentFeedDurationMs, feedCycleTarget);
   feeder.write(SERVO_OPEN_DEG);
 }
 
@@ -365,7 +394,7 @@ void updateFeeder(uint32_t now) {
     if (now < servoStepAt) return; // Cegah underflow unsigned jika trigger berasal dari siklus loop yang sama
 
     if (servoIsOpen) {
-      if (now - servoStepAt >= SERVO_STEP_OPEN_MS) {
+      if (now - servoStepAt >= currentFeedStepOpenMs) {
         feeder.write(SERVO_CLOSED_DEG);
         servoIsOpen = false;
         servoStepAt = now;
@@ -383,23 +412,40 @@ void updateFeeder(uint32_t now) {
           feeding = false;
           lastFeedAt = now;
           uint32_t actualDuration = now - feedStartedAt;
-          Serial.printf("[Feeder] >>> SELESAI: Servo telah bergerak %u kali dan kembali tertutup (total %lu ms / %.2f detik). <<<\n",
-                        feedCycleTarget, actualDuration, actualDuration / 1000.0f);
+          Serial.printf("[Feeder] >>> SELESAI: Servo telah bergerak %u kali dan kembali tertutup (total siklus %lu ms / %.2f detik, buka %lu ms/gerakan). <<<\n",
+                        feedCycleTarget, actualDuration, actualDuration / 1000.0f, currentFeedStepOpenMs);
         }
       }
     }
     return;
   }
 
-  // Pakan Otomatis berdasarkan Siklus Waktu & Skor Fuzzy Sugeno
+  // Pakan Otomatis berdasarkan Siklus Waktu, Porsi Bertingkat Fuzzy Sugeno & Failsafe 24 Jam
   if (!isfinite(turbidityAdc) || !isfinite(foodLevelPercent)) return;
+  if (foodLevelPercent <= STOCK_MIN_PERCENT) return;
 
   const bool firstCycle = (lastFeedAt == 0);
   if (!firstCycle && (now - lastFeedAt < FEED_INTERVAL_MS)) return;
 
-  // Feeder otomatis dipicu jika stok pakan mencukupi dan skor fuzzy layak (>= 0.60)
-  if (foodLevelPercent > STOCK_MIN_PERCENT && sugenoScore >= 0.60f) {
-    triggerFeederAction(now, DEFAULT_SERVO_OPEN_MS, "Otomatis Fuzzy Sugeno", false);
+  const uint8_t targetCycles = getFuzzyTargetCycles(sugenoScore);
+  if (targetCycles > 0) {
+    fuzzyDelayStartedAt = 0;
+    const uint32_t autoDurationMs = (DEFAULT_SERVO_OPEN_MS * targetCycles) / SERVO_CYCLES_COUNT;
+    const char* feedReason = (targetCycles == SERVO_CYCLES_COUNT)
+      ? "Otomatis Fuzzy (Porsi Penuh)"
+      : (targetCycles == 2 ? "Otomatis Fuzzy (Porsi Sedang)" : "Otomatis Fuzzy (Porsi Ringan)");
+    triggerFeederAction(now, autoDurationMs, feedReason, false, targetCycles);
+  } else {
+    // Skor < 0.35: tunda sementara, namun pantau durasi agar tidak melebihi batas maksimal puasa (24 jam)
+    if (fuzzyDelayStartedAt == 0) {
+      fuzzyDelayStartedAt = (now == 0) ? 1UL : now;
+      Serial.printf("[Fuzzy] Pakan ditunda sementara (Skor %.2f < 0.35). Timer failsafe 24 jam dimulai.\n", sugenoScore);
+    } else if ((now - fuzzyDelayStartedAt) >= MAX_FEED_DELAY_MS) {
+      fuzzyDelayStartedAt = 0;
+      const uint32_t emergencyDurationMs = DEFAULT_SERVO_OPEN_MS / SERVO_CYCLES_COUNT;
+      Serial.printf("[Fuzzy Failsafe] Penundaan melebihi 24 jam (Skor %.2f). Mengeluarkan porsi darurat 1 siklus!\n", sugenoScore);
+      triggerFeederAction(now, emergencyDurationMs, "Failsafe Darurat Fuzzy (24 Jam)", false, 1);
+    }
   }
 }
 
@@ -544,6 +590,7 @@ void checkFirebaseFishProfile() {
         float newTempMin = parseJsonFloat(payload, "temp_min");
         float newTempMax = parseJsonFloat(payload, "temp_max");
         float newTurbMax = parseJsonFloat(payload, "turbidity_max");
+        float newGramSec = parseJsonFloat(payload, "gram_per_sec");
         String newName   = parseJsonString(payload, "name");
 
         bool updated = false;
@@ -560,15 +607,72 @@ void checkFirebaseFishProfile() {
             updated = true;
           }
         }
+        if (newGramSec >= 0.5f && newGramSec <= 100.0f) {
+          if (fabs(feederGramPerSec - newGramSec) > 0.01f) {
+            feederGramPerSec = newGramSec;
+            updated = true;
+          }
+        }
         if (newName.length() > 0 && activeFishName != newName) {
           activeFishName = newName;
           updated = true;
         }
 
         if (updated) {
-          Serial.printf("[Profil Ikan] Sinkron Firebase: %s | Suhu Ideal: %.1f-%.1f C | Batas Keruh Maks: %.0f%%\n",
-                        activeFishName.c_str(), fishTempMin, fishTempMax, fishTurbidityMax);
+          Serial.printf("[Profil Ikan] Sinkron Firebase: %s | Suhu Ideal: %.1f-%.1f C | Batas Keruh Maks: %.0f%% | Kalibrasi: %.1f g/detik\n",
+                        activeFishName.c_str(), fishTempMin, fishTempMax, fishTurbidityMax, feederGramPerSec);
         }
+      }
+    }
+    http.end();
+  }
+}
+
+/**
+ * Membersihkan sisa perintah trigger_feed:true di Firebase saat ESP32 baru boot
+ * atau baru pulih dari putus WiFi agar tidak memicu "pakan hantu" tertunda.
+ */
+void clearStaleFirebaseFeedTrigger(const char* stageLabel) {
+  if (WiFi.status() != WL_CONNECTED || FIREBASE_URL[0] == '\0') return;
+
+  WiFiClientSecure client;
+  if (FIREBASE_ROOT_CA != nullptr && strlen(FIREBASE_ROOT_CA) > 0) {
+    client.setCACert(FIREBASE_ROOT_CA);
+  } else {
+    client.setInsecure();
+  }
+
+  String url = String(FIREBASE_URL) + "/pond/control.json";
+  if (FIREBASE_AUTH_TOKEN[0] != '\0') {
+    url += "?auth=" + String(FIREBASE_AUTH_TOKEN);
+  }
+
+  HTTPClient http;
+  http.setTimeout(4000);
+  if (http.begin(client, url)) {
+    int httpCode = http.GET();
+    if (httpCode == HTTP_CODE_OK) {
+      String payload = http.getString();
+      if (payload.indexOf("\"trigger_feed\":true") >= 0 || payload.indexOf("\"trigger_feed\": true") >= 0) {
+        http.end();
+        client.stop();
+
+        WiFiClientSecure patchClient;
+        if (FIREBASE_ROOT_CA != nullptr && strlen(FIREBASE_ROOT_CA) > 0) {
+          patchClient.setCACert(FIREBASE_ROOT_CA);
+        } else {
+          patchClient.setInsecure();
+        }
+        HTTPClient patchHttp;
+        patchHttp.setTimeout(4000);
+        if (patchHttp.begin(patchClient, url)) {
+          patchHttp.addHeader("Content-Type", "application/json");
+          int patchCode = patchHttp.PATCH("{\"trigger_feed\":false,\"dispense_gram\":0,\"duration_sec\":0,\"duration_ms\":0,\"servo_cycles\":0}");
+          patchHttp.end();
+          patchClient.stop();
+          Serial.printf("[Firebase] Sisa trigger_feed lama dibersihkan saat %s (HTTP %d) — pakan hantu dicegah.\n", stageLabel, patchCode);
+        }
+        return;
       }
     }
     http.end();
@@ -618,16 +722,12 @@ void checkFirebaseFeedTrigger() {
           }
         }
 
-        // 3. Jika tidak ada, konversi dari dispense_gram
-        // (10g = 1 detik, 25g = 2.5 detik, 50g = 5 detik, 100g = 10 detik)
+        // 3. Jika tidak ada, konversi dari dispense_gram menggunakan kalibrasi feederGramPerSec
         if (targetDurationMs == 0) {
           long grams = parseJsonInt(payload, "dispense_gram");
           if (grams > 0) {
-            if (grams >= 5) {
-              targetDurationMs = (uint32_t)((grams / 10.0f) * 1000.0f);
-            } else {
-              targetDurationMs = (uint32_t)(grams * 1000);
-            }
+            const float rate = (feederGramPerSec >= 0.5f) ? feederGramPerSec : 10.0f;
+            targetDurationMs = (uint32_t)((grams / rate) * 1000.0f);
           }
         }
 
@@ -636,10 +736,12 @@ void checkFirebaseFeedTrigger() {
         }
 
         long reqCycles = parseJsonInt(payload, "servo_cycles");
-        uint8_t targetCycles = (reqCycles >= SERVO_CYCLES_COUNT && reqCycles <= 10) ? (uint8_t)reqCycles : SERVO_CYCLES_COUNT;
+        uint8_t targetCycles = (reqCycles >= 1 && reqCycles <= 10) ? (uint8_t)reqCycles : SERVO_CYCLES_COUNT;
 
-        Serial.printf("[Feeder] Perintah servo diterima: %u kali gerakan (estimasi %lu ms).\n",
-                      targetCycles, (uint32_t)targetCycles * (SERVO_STEP_OPEN_MS + SERVO_STEP_CLOSE_MS));
+        const uint32_t estStepOpenMs = max(SERVO_MIN_STEP_OPEN_MS, targetDurationMs / targetCycles);
+        Serial.printf("[Feeder] Perintah servo diterima: %u kali gerakan (target buka %lu ms, ~%lu ms/gerakan, estimasi total %lu ms).\n",
+                      targetCycles, targetDurationMs, estStepOpenMs,
+                      (uint32_t)targetCycles * (estStepOpenMs + SERVO_STEP_CLOSE_MS));
 
         // Reset trigger di Firebase terlebih dahulu agar tidak memicu pakan berulang
         http.end();
@@ -702,17 +804,23 @@ void handleLocalGetData() {
 
 void handleLocalFeed() {
   uint32_t durMs = DEFAULT_SERVO_OPEN_MS;
+  uint8_t targetCycles = SERVO_CYCLES_COUNT;
   if (localServer.hasArg("duration_ms")) {
     durMs = localServer.arg("duration_ms").toInt();
   } else if (localServer.hasArg("duration_sec")) {
     durMs = (uint32_t)(localServer.arg("duration_sec").toFloat() * 1000.0f);
   } else if (localServer.hasArg("grams") || localServer.hasArg("gram")) {
     float g = localServer.hasArg("grams") ? localServer.arg("grams").toFloat() : localServer.arg("gram").toFloat();
-    durMs = (g >= 5.0f) ? (uint32_t)((g / 10.0f) * 1000.0f) : (uint32_t)(g * 1000.0f);
+    const float rate = (feederGramPerSec >= 0.5f) ? feederGramPerSec : 10.0f;
+    durMs = (uint32_t)((g / rate) * 1000.0f);
   }
-  triggerFeederAction(millis(), durMs, "Local HTTP /feed", true);
+  if (localServer.hasArg("servo_cycles")) {
+    long c = localServer.arg("servo_cycles").toInt();
+    if (c >= 1 && c <= 10) targetCycles = (uint8_t)c;
+  }
+  triggerFeederAction(millis(), durMs, "Local HTTP /feed", true, targetCycles);
   localServer.sendHeader("Access-Control-Allow-Origin", "*");
-  localServer.send(200, "application/json", "{\"status\":\"ok\",\"message\":\"Pakan dikeluarkan\",\"duration_ms\":" + String(durMs) + "}");
+  localServer.send(200, "application/json", "{\"status\":\"ok\",\"message\":\"Pakan dikeluarkan\",\"duration_ms\":" + String(durMs) + ",\"servo_cycles\":" + String(targetCycles) + "}");
 }
 
 // ==============================================================================
@@ -1016,7 +1124,9 @@ void setup() {
     Serial.println("\nWiFi Berhasil Terhubung!");
     Serial.print("Alamat IP ESP32: http://");
     Serial.println(WiFi.localIP());
+    wasWifiConnected = true;
     checkFirebaseFishProfile();
+    clearStaleFirebaseFeedTrigger("boot");
   } else {
     Serial.println("\nWiFi belum terhubung. Melanjutkan dalam mode offline.");
   }
@@ -1030,6 +1140,22 @@ void setup() {
 
 void loop() {
   const uint32_t now = millis();
+
+  // Pantau status WiFi: jika sempat terputus > 15 detik lalu pulih, bersihkan trigger sisa
+  if (WiFi.status() == WL_CONNECTED) {
+    if (!wasWifiConnected) {
+      wasWifiConnected = true;
+      if (wifiLostAt > 0 && (now - wifiLostAt >= 15000UL)) {
+        clearStaleFirebaseFeedTrigger("reconnect WiFi");
+      }
+      wifiLostAt = 0;
+    }
+  } else {
+    if (wasWifiConnected) {
+      wasWifiConnected = false;
+      wifiLostAt = now;
+    }
+  }
 
   // 1. Layani request HTTP server lokal jika ada
   localServer.handleClient();

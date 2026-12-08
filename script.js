@@ -44,8 +44,12 @@ const DEFAULT_STATE = {
   firebaseApiUrl: 'backend-php/api.php',
   fbRefreshInterval: 3,
 
-  // Jeda Pakan Manual (Cooldown 5 Jam)
+  // Kalibrasi Laju Feeder (gram per 1 detik bukaan servo)
+  feederGramPerSec: 10,
+
+  // Jeda Pakan Manual (Cooldown 5 Jam) & Pelacak Penundaan Fuzzy
   lastManualFeedTimestamp: 0,
+  fuzzyDelayStartedAt: 0,
 
   // Kapasitas Tabung Pakan (tinggi 15,5 cm, diameter 9 cm, kapasitas penuh 360g)
   storageCapacity: 360, // gram
@@ -64,7 +68,7 @@ const DEFAULT_STATE = {
   foodDistanceCm: 3.3,
   foodLevelPercent: 85,
   sugenoScore: 0.88,
-  sugenoDecision: 'Sangat Layak (Kondisi Prima)',
+  sugenoDecision: 'Sangat Layak (Porsi Penuh 100%)',
 
   // Jadwal Pakan (Disesuaikan porsi bulat & ideal untuk ikan kecil)
   schedules: [
@@ -167,6 +171,7 @@ function loadState() {
         merged.feedManualToday = 0;
       }
       merged.storageCapacity = DEFAULT_STATE.storageCapacity;
+      merged.feederGramPerSec = Math.max(0.5, Math.min(100, parseFloat(merged.feederGramPerSec) || 10));
       merged.feedToday = Math.max(0, Number(merged.feedToday) || 0);
       merged.feedCountToday = Math.max(0, Number(merged.feedCountToday) || 0);
       merged.feedManualToday = Math.max(0, Number(merged.feedManualToday) || 0);
@@ -318,6 +323,10 @@ const btnTestConnection = document.getElementById('btnTestConnection');
 const testConnectionResult = document.getElementById('testConnectionResult');
 const btnTestFirebase = document.getElementById('btnTestFirebase');
 const testFirebaseResult = document.getElementById('testFirebaseResult');
+const feederGramPerSecInput = document.getElementById('feederGramPerSecInput');
+const calibrationPreviewHint = document.getElementById('calibrationPreviewHint');
+const btnTestFeederCalibration = document.getElementById('btnTestFeederCalibration');
+const testCalibrationResult = document.getElementById('testCalibrationResult');
 
 // Modal Panduan Pemasangan IoT
 const btnOpenIotGuide = document.getElementById('btnOpenIotGuide');
@@ -393,6 +402,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderWaterTextSummary();
   renderWaterReadingsList();
   renderAllState();
+  updateScheduleDurationLabels();
   syncFishProfileToFirebase(getActiveFish());
   renderFeedChart();
   initEventListeners();
@@ -895,11 +905,23 @@ function updateFeedButtonCooldownUI() {
 /**
  * Eksekusi pengeluaran pakan (manual maupun dari jadwal)
  */
-async function dispenseFeed(grams, source = 'Manual') {
+async function dispenseFeed(grams, source = 'Manual', cycles = 3) {
   // Jika dipicu manual dan masih dalam periode jeda 5 jam, tolak
   if (source === 'Manual' && isFeedOnCooldown()) {
     const rem = getFeedCooldownRemaining();
     alert(`Pakan manual masih dalam masa jeda!\nSisa waktu: ${formatCooldownTimer(rem)}.\nJeda 5 jam diterapkan demi menjaga kesehatan ikan & kualitas air kolam.`);
+    return false;
+  }
+
+  if (appState.mode === 'firebase' && !espIsLive) {
+    const msg = espConnectionState === 'checking'
+      ? 'Sedang memeriksa koneksi ESP32. Tunggu beberapa detik hingga status ESP32 Online sebelum memberi pakan.'
+      : 'ESP32 sedang Offline! Perintah pakan tidak dikirim ke Firebase agar tidak tertahan dan keluar sendiri saat alat baru dinyalakan.';
+    if (source === 'Manual') {
+      alert(msg);
+    } else {
+      console.warn(`[Jadwal Dibatalkan] ${msg} (${source})`);
+    }
     return false;
   }
 
@@ -908,9 +930,9 @@ async function dispenseFeed(grams, source = 'Manual') {
     if (!allowTest) return false;
   }
 
-  const durationSec = grams >= 5 ? grams / 10 : grams;
-  const durationMs = source === 'Manual' ? 3600 : Math.round(durationSec * 1000);
-  const servoCycles = 3;
+  const durationSec = calcFeedDurationSec(grams);
+  const durationMs = Math.max(500, Math.min(30000, Math.round(durationSec * 1000)));
+  const servoCycles = (cycles >= 1 && cycles <= 10) ? Math.round(cycles) : 3;
 
   // Tampilkan loading / status servo
   isServoDispensingNow = true;
@@ -1014,7 +1036,7 @@ async function dispenseFeed(grams, source = 'Manual') {
     // Mode Hardware: Kirim request HTTP ke Arduino / ESP32
     try {
       const sep = appState.feedApiUrl.includes('?') ? '&' : '?';
-      const url = `${appState.feedApiUrl}${grams}${sep}duration_ms=${durationMs}&duration_sec=${durationSec}`;
+      const url = `${appState.feedApiUrl}${grams}${sep}duration_ms=${durationMs}&duration_sec=${durationSec}&servo_cycles=${servoCycles}`;
       const response = await fetch(url, { method: 'GET', mode: 'cors' });
       if (response.ok) {
         success = true;
@@ -1044,7 +1066,8 @@ async function dispenseFeed(grams, source = 'Manual') {
       appState.feedManualToday = Math.max(0, Number(appState.feedManualToday) || 0) + grams;
     }
 
-    // Catat waktu pakan manual untuk mengaktifkan jeda 5 jam
+    // Catat waktu pakan manual untuk mengaktifkan jeda 5 jam & reset penundaan fuzzy
+    appState.fuzzyDelayStartedAt = 0;
     if (source === 'Manual') {
       appState.lastManualFeedTimestamp = Date.now();
     }
@@ -1083,16 +1106,43 @@ async function dispenseFeed(grams, source = 'Manual') {
 // ========================================================
 
 /**
+ * Mengambil laju kalibrasi keluar pakan (gram per detik)
+ */
+function getFeederGramPerSec() {
+  const rate = parseFloat(appState.feederGramPerSec);
+  return (!isNaN(rate) && rate >= 0.5 && rate <= 100) ? rate : 10;
+}
+
+/**
+ * Menghitung durasi bukaan servo (detik) dari takaran gram berdasarkan kalibrasi alat
+ */
+function calcFeedDurationSec(grams, rateOverride) {
+  const g = Math.max(1, parseFloat(grams) || 25);
+  const rate = (rateOverride && !isNaN(rateOverride) && rateOverride >= 0.5)
+    ? rateOverride
+    : getFeederGramPerSec();
+  return parseFloat((g / rate).toFixed(2));
+}
+
+/**
  * Konversi takaran gram ke format durasi waktu aktuator servo (detik)
- * 10g = 1 detik, 25g = 2,5 detik, 50g = 5 detik, 100g = 10 detik
  */
 function formatFeedDuration(grams) {
-  const g = parseFloat(grams) || 25;
-  if (g >= 5) {
-    const sec = g / 10;
-    return `${sec.toString().replace('.', ',')} detik`;
-  }
-  return `${g.toString().replace('.', ',')} detik`;
+  const sec = calcFeedDurationSec(grams);
+  return `${sec.toString().replace('.', ',')} detik`;
+}
+
+/**
+ * Menyelaraskan teks opsi dropdown Tambah Jadwal sesuai kalibrasi gram/detik aktif
+ */
+function updateScheduleDurationLabels() {
+  if (!newScheduleGrams) return;
+  Array.from(newScheduleGrams.options).forEach(opt => {
+    const g = parseInt(opt.value, 10);
+    if (!isNaN(g) && g > 0) {
+      opt.textContent = `${g} gram (${formatFeedDuration(g)})`;
+    }
+  });
 }
 
 let editingScheduleId = null;
@@ -1144,13 +1194,13 @@ function renderSchedules() {
             <div class="schedule-edit-field">
               <label for="editScheduleGrams_${item.id}">Durasi Katup Servo:</label>
               <select id="editScheduleGrams_${item.id}" class="edit-schedule-grams schedule-grams-select">
-                <option value="5" ${item.grams === 5 ? 'selected' : ''}>0,5 detik (Porsi Mini)</option>
-                <option value="9" ${item.grams === 9 ? 'selected' : ''}>0,9 detik (Porsi Halus)</option>
-                <option value="10" ${item.grams === 10 ? 'selected' : ''}>1 detik (Porsi Kecil)</option>
-                <option value="25" ${item.grams === 25 ? 'selected' : ''}>2,5 detik (Porsi Sedang)</option>
-                <option value="50" ${item.grams === 50 ? 'selected' : ''}>5 detik (Porsi Besar)</option>
-                <option value="100" ${item.grams === 100 ? 'selected' : ''}>10 detik (Porsi Ekstra)</option>
-                ${![5, 9, 10, 25, 50, 100].includes(item.grams) ? `<option value="${item.grams}" selected>${formatFeedDuration(item.grams)} (Kustom)</option>` : ''}
+                <option value="5" ${item.grams === 5 ? 'selected' : ''}>5 gram (${formatFeedDuration(5)})</option>
+                <option value="9" ${item.grams === 9 ? 'selected' : ''}>9 gram (${formatFeedDuration(9)})</option>
+                <option value="10" ${item.grams === 10 ? 'selected' : ''}>10 gram (${formatFeedDuration(10)})</option>
+                <option value="25" ${item.grams === 25 ? 'selected' : ''}>25 gram (${formatFeedDuration(25)})</option>
+                <option value="50" ${item.grams === 50 ? 'selected' : ''}>50 gram (${formatFeedDuration(50)})</option>
+                <option value="100" ${item.grams === 100 ? 'selected' : ''}>100 gram (${formatFeedDuration(100)})</option>
+                ${![5, 9, 10, 25, 50, 100].includes(item.grams) ? `<option value="${item.grams}" selected>${item.grams} gram (${formatFeedDuration(item.grams)})</option>` : ''}
               </select>
             </div>
           </div>
@@ -1344,8 +1394,52 @@ function updateNextScheduleBadge() {
   }
 }
 
+const MAX_FUZZY_DELAY_MS = 24 * 60 * 60 * 1000; // Batas maksimal tunda pakan 24 jam
+
 /**
- * Pengecekan otomatis jam jadwal pakan
+ * Menentukan rencana porsi bertingkat & failsafe darurat berdasarkan skor Fuzzy Sugeno
+ */
+function getFuzzyFeedPlan(score) {
+  const s = (score !== null && score !== undefined && !isNaN(score)) ? parseFloat(score) : 0.88;
+  if (s >= 0.75) {
+    return { cycles: 3, ratio: 1.0, label: 'Porsi Penuh 100%', delayed: false, isFailsafe: false };
+  }
+  if (s >= 0.50) {
+    return { cycles: 2, ratio: 2 / 3, label: 'Porsi Sedang ~66%', delayed: false, isFailsafe: false };
+  }
+  if (s >= 0.35) {
+    return { cycles: 1, ratio: 1 / 3, label: 'Porsi Ringan ~33%', delayed: false, isFailsafe: false };
+  }
+
+  const delayElapsed = appState.fuzzyDelayStartedAt > 0
+    ? (Date.now() - appState.fuzzyDelayStartedAt)
+    : 0;
+  if (delayElapsed >= MAX_FUZZY_DELAY_MS) {
+    return { cycles: 1, ratio: 1 / 3, label: 'Failsafe Darurat ~33%', delayed: false, isFailsafe: true };
+  }
+
+  return { cycles: 0, ratio: 0, label: 'Tunda Pakan Sementara', delayed: true, isFailsafe: false };
+}
+
+/**
+ * Menghasilkan label keputusan Fuzzy Sugeno secara konsisten dengan pengaman porsi bertingkat
+ */
+function resolveFuzzyDecisionText(score, temp, minT, maxT, foodPct) {
+  const failsafeDue = appState.fuzzyDelayStartedAt > 0 && (Date.now() - appState.fuzzyDelayStartedAt >= MAX_FUZZY_DELAY_MS);
+  if (foodPct !== undefined && foodPct <= 7) {
+    return 'Pakan Habis / Kritis (Proteksi Katup)';
+  }
+  if (score >= 0.75) return 'Sangat Layak (Porsi Penuh 100%)';
+  if (score >= 0.50) return 'Cukup Layak (Porsi Sedang ~66%)';
+  if (score >= 0.35) return 'Waspada Air (Porsi Ringan ~33%)';
+  if (failsafeDue) return 'Failsafe Darurat (Porsi Minimal ~33%)';
+  if (temp > maxT) return 'Tunda Pakan: Suhu Air Terlalu Hangat';
+  if (temp < minT) return 'Tunda Pakan: Suhu Air Terlalu Dingin';
+  return 'Tunda Pakan: Air Kolam Sedang Keruh';
+}
+
+/**
+ * Pengecekan otomatis jam jadwal pakan (menerapkan porsi bertingkat Fuzzy Sugeno)
  */
 function checkScheduledFeed(nowDate) {
   const currentHM = nowDate.toTimeString().substring(0, 5); // "HH:MM"
@@ -1356,8 +1450,21 @@ function checkScheduledFeed(nowDate) {
   const matchSchedule = appState.schedules.find(s => s.enabled && s.time === currentHM);
   if (matchSchedule) {
     lastTriggeredScheduleMinute = currentHM;
-    console.log(`Menjalankan jadwal pakan otomatis jam ${currentHM}: ${matchSchedule.grams} gram.`);
-    dispenseFeed(matchSchedule.grams, `Jadwal Jam ${currentHM}`);
+    const plan = getFuzzyFeedPlan(appState.sugenoScore);
+
+    if (plan.delayed) {
+      if (!appState.fuzzyDelayStartedAt) {
+        appState.fuzzyDelayStartedAt = Date.now();
+        saveState();
+      }
+      console.warn(`Jadwal jam ${currentHM} ditunda oleh pengaman Fuzzy Sugeno (Skor ${(appState.sugenoScore || 0).toFixed(2)} < 0.35).`);
+      renderWaterTextSummary();
+      return;
+    }
+
+    const adjustedGrams = Math.max(5, Math.round(matchSchedule.grams * plan.ratio));
+    console.log(`Menjalankan jadwal pakan otomatis jam ${currentHM}: ${adjustedGrams} gram (${plan.label}, ${plan.cycles} siklus).`);
+    dispenseFeed(adjustedGrams, `Jadwal Jam ${currentHM} (${plan.label})`, plan.cycles);
   }
 }
 
@@ -1469,23 +1576,8 @@ function renderWaterTextSummary() {
 
   if (waterFuzzySummaryText) {
     const score = (appState.sugenoScore !== null && appState.sugenoScore !== undefined && !isNaN(appState.sugenoScore)) ? parseFloat(appState.sugenoScore) : 0.88;
-    let decision = appState.sugenoDecision || '';
-    if (!decision) {
-      if (appState.foodLevelPercent !== undefined && appState.foodLevelPercent <= 7) {
-        decision = 'Pakan Habis / Kritis (Proteksi Katup)';
-      } else if (score >= 0.70) {
-        decision = 'Sangat Layak (Kondisi Kolam Prima)';
-      } else if (score >= 0.45) {
-        decision = 'Cukup Layak (Porsi Standar)';
-      } else if (temp > maxT) {
-        decision = 'Tunda Pakan: Suhu Air Hangat/Panas';
-      } else if (temp < minT) {
-        decision = 'Tunda Pakan: Suhu Air Dingin';
-      } else {
-        decision = 'Tunda Pakan: Air Kolam Sedang Keruh';
-      }
-    }
-    const scoreClass = score >= 0.60 ? 'kp-safe' : (score >= 0.35 ? 'kp-warn' : 'kp-alert');
+    const decision = appState.sugenoDecision || resolveFuzzyDecisionText(score, temp, minT, maxT, appState.foodLevelPercent);
+    const scoreClass = score >= 0.50 ? 'kp-safe' : (score >= 0.35 ? 'kp-warn' : 'kp-alert');
     waterFuzzySummaryText.innerHTML = `<span class="kp-value">Skor <span class="kp-score ${scoreClass}">${score.toFixed(2)}</span></span><span class="kp-note">${decision}</span>`;
   }
 }
@@ -1830,19 +1922,7 @@ function startSensorMonitoring() {
       const turbNorm = Math.max(0, Math.min(1, (maxTurb + 15 - newTurb) / (maxTurb + 15)));
       const foodNorm = Math.max(0, Math.min(1, (simPct - 10) / 40));
       appState.sugenoScore = Math.max(0.05, Math.min(1.0, 0.45 * tNorm + 0.35 * turbNorm + 0.20 * foodNorm));
-      if (simPct <= 8) {
-        appState.sugenoDecision = 'Pakan Habis / Kritis (Proteksi Katup)';
-      } else if (appState.sugenoScore >= 0.70) {
-        appState.sugenoDecision = 'Sangat Layak (Kondisi Kolam Prima)';
-      } else if (appState.sugenoScore >= 0.45) {
-        appState.sugenoDecision = 'Cukup Layak (Porsi Standar)';
-      } else if (newTemp > maxT + 2.5) {
-        appState.sugenoDecision = 'Tunda Pakan: Suhu Air Terlalu Hangat';
-      } else if (newTemp < minT - 2.0) {
-        appState.sugenoDecision = 'Tunda Pakan: Suhu Air Terlalu Dingin';
-      } else {
-        appState.sugenoDecision = 'Tunda Pakan: Air Kolam Sedang Keruh';
-      }
+      appState.sugenoDecision = resolveFuzzyDecisionText(appState.sugenoScore, newTemp, minT, maxT, simPct);
 
       renderFeedMetrics();
       renderWaterTextSummary();
@@ -2070,6 +2150,12 @@ function initEventListeners() {
   if (btnTestFirebase) {
     btnTestFirebase.addEventListener('click', testFirebaseConnection);
   }
+  if (feederGramPerSecInput) {
+    feederGramPerSecInput.addEventListener('input', updateCalibrationPreviewHint);
+  }
+  if (btnTestFeederCalibration) {
+    btnTestFeederCalibration.addEventListener('click', runFeederCalibrationTest);
+  }
 
   // Modal Panduan Pemasangan IoT
   if (btnOpenIotGuide) {
@@ -2258,7 +2344,76 @@ function openSettingsModal() {
   refreshIntervalInput.value = appState.refreshInterval || 3;
   testConnectionResult.style.display = 'none';
 
+  if (feederGramPerSecInput) {
+    feederGramPerSecInput.value = getFeederGramPerSec();
+    updateCalibrationPreviewHint();
+  }
+  if (testCalibrationResult) testCalibrationResult.style.display = 'none';
+
   settingsModal.style.display = 'flex';
+}
+
+function updateCalibrationPreviewHint() {
+  if (!calibrationPreviewHint || !feederGramPerSecInput) return;
+  const val = parseFloat(feederGramPerSecInput.value);
+  const rate = (!isNaN(val) && val >= 0.5 && val <= 100) ? val : getFeederGramPerSec();
+  const sampleSec = calcFeedDurationSec(25, rate).toString().replace('.', ',');
+  calibrationPreviewHint.textContent = `Saat ini: 25 gram = ${sampleSec} detik bukaan servo (${rate.toString().replace('.', ',')} g/detik).`;
+}
+
+async function runFeederCalibrationTest() {
+  if (!testCalibrationResult) return;
+  testCalibrationResult.style.display = 'block';
+  testCalibrationResult.style.backgroundColor = 'var(--bg-subtle)';
+  testCalibrationResult.style.border = '1px solid var(--border)';
+  testCalibrationResult.style.color = 'var(--text-main)';
+  testCalibrationResult.textContent = 'Mengirim perintah uji buka servo 1 detik (1 siklus) ke ESP32...';
+
+  if (btnTestFeederCalibration) btnTestFeederCalibration.disabled = true;
+
+  try {
+    const useHw = modeHwRadio && modeHwRadio.checked;
+    if (useHw) {
+      const ip = (arduinoIpInput && arduinoIpInput.value.trim().replace(/\/$/, '')) || appState.arduinoIp;
+      if (!ip) throw new Error('Alamat IP ESP32 belum diisi.');
+      const res = await fetch(`${ip}/feed?duration_ms=1000&duration_sec=1&servo_cycles=1`, { method: 'GET', mode: 'cors' });
+      if (!res.ok) throw new Error(`HTTP Status ${res.status}`);
+    } else {
+      if (!espIsLive) {
+        const offlineMsg = espConnectionState === 'checking'
+          ? 'Sedang memeriksa heartbeat ESP32. Tunggu status ESP32 Online dulu agar perintah kalibrasi tidak tertinggal di Firebase.'
+          : 'ESP32 sedang Offline! Uji kalibrasi dibatalkan agar perintah buka servo tidak tertahan di Firebase dan memicu pakan hantu saat alat dinyalakan.';
+        throw new Error(offlineMsg);
+      }
+      const directUrl = `${FIREBASE_CONFIG.databaseURL}/pond/control.json?auth=${FIREBASE_CONFIG.apiKey}`;
+      const res = await fetch(directUrl, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          trigger_feed: true,
+          dispense_gram: 0,
+          duration_sec: 1,
+          duration_ms: 1000,
+          servo_cycles: 1,
+          source: 'Kalibrasi 1 Detik',
+          requested_at: new Date().toISOString()
+        })
+      });
+      if (!res.ok) throw new Error(`Firebase HTTP ${res.status}`);
+    }
+
+    testCalibrationResult.style.backgroundColor = 'var(--primary-soft)';
+    testCalibrationResult.style.borderColor = 'var(--primary)';
+    testCalibrationResult.style.color = 'var(--text-main)';
+    testCalibrationResult.textContent = 'Perintah uji buka 1 detik (1 siklus) terkirim! Timbang pakan yang jatuh, masukkan hasilnya ke kolom di atas, lalu klik Simpan Perubahan.';
+  } catch (err) {
+    testCalibrationResult.style.backgroundColor = 'var(--bg-subtle)';
+    testCalibrationResult.style.borderColor = 'var(--text-main)';
+    testCalibrationResult.style.color = 'var(--text-main)';
+    testCalibrationResult.textContent = `Gagal menjalankan uji kalibrasi: ${err.message}. Pastikan ESP32 menyala & terhubung.`;
+  } finally {
+    if (btnTestFeederCalibration) btnTestFeederCalibration.disabled = false;
+  }
 }
 
 function closeSettingsModal() {
@@ -2279,12 +2434,24 @@ function saveSettingsModal() {
     appState.fbRefreshInterval = parseInt(fbRefreshIntervalInput.value) || 3;
   }
 
+  if (feederGramPerSecInput) {
+    const parsedRate = parseFloat(feederGramPerSecInput.value);
+    if (!isNaN(parsedRate) && parsedRate >= 0.5 && parsedRate <= 100) {
+      appState.feederGramPerSec = parseFloat(parsedRate.toFixed(2));
+    }
+  }
+
   appState.arduinoIp = arduinoIpInput.value.trim().replace(/\/$/, '');
   appState.feedApiUrl = feedApiUrlInput.value.trim();
   appState.refreshInterval = parseInt(refreshIntervalInput.value) || 3;
 
   saveState();
   closeSettingsModal();
+  renderSchedules();
+  updateNextScheduleBadge();
+  updateScheduleDurationLabels();
+  renderFeedChart();
+  syncFishProfileToFirebase(getActiveFish());
   updateConnectionBadge();
   startSensorMonitoring();
 
@@ -2428,6 +2595,7 @@ function syncFishProfileToFirebase(target) {
           temp_min: target.tempMin,
           temp_max: target.tempMax,
           turbidity_max: target.turbidityMax,
+          gram_per_sec: getFeederGramPerSec(),
           updated_at: new Date().toISOString()
         })
       }).catch(() => { });
@@ -2698,12 +2866,13 @@ function renderFeedChart() {
 
   const todayGrams = Math.max(0, appState.feedToday || 0);
   const targetGrams = Math.max(10, appState.feedTarget || 200);
-  const todaySeconds = (todayGrams / 10).toFixed(1).replace('.0', '').replace('.', ',');
-  const targetSeconds = (targetGrams / 10).toFixed(1).replace('.0', '').replace('.', ',');
+  const rate = getFeederGramPerSec();
+  const todaySeconds = (todayGrams / rate).toFixed(1).replace('.0', '').replace('.', ',');
+  const targetSeconds = (targetGrams / rate).toFixed(1).replace('.0', '').replace('.', ',');
 
   const percent = Math.min(100, Math.round((todayGrams / targetGrams) * 100));
   const remainingGrams = Math.max(0, targetGrams - todayGrams);
-  const remainingSeconds = (remainingGrams / 10).toFixed(1).replace('.0', '').replace('.', ',');
+  const remainingSeconds = (remainingGrams / rate).toFixed(1).replace('.0', '').replace('.', ',');
 
   // Update Statistik Angka & Badge Target
   if (chartFeedTodayVal) chartFeedTodayVal.textContent = `${todaySeconds} detik`;
