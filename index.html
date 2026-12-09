@@ -266,7 +266,8 @@
           <p id="currentDateTime">Memuat waktu sistem...</p>
         </div>
         <div class="dashboard-hero-bar">
-          <div class="quick-pill quick-pill-fish" id="quickPillFish" style="cursor: pointer;" title="Klik untuk mengelola tipe ikan">
+          <div class="quick-pill quick-pill-fish" id="quickPillFish" style="cursor: pointer;"
+            title="Klik untuk mengelola tipe ikan">
             <span class="quick-pill-thumb-wrap" id="activeFishPillThumbWrap">
               <img src="image/ikan_koki.jpeg" alt="Ikan Koki" class="quick-pill-thumb" id="activeFishPillThumb">
             </span>
@@ -862,31 +863,39 @@
         </div>
       </div>
 
-      <!-- Pemilih Tipe Ikan: Tombol Bulat Logo Ikan dengan Animasi Turun Vertikal -->
-      <section class="fish-circle-dropdown-section" id="fishDropdownSection">
-        <div class="fish-circle-trigger-row">
-          <button type="button" class="fish-circle-btn" id="btnToggleFishDropdown" aria-expanded="false"
-            aria-controls="fishDropdownMenu" title="Pilih Tipe Ikan">
-            <img src="Logo/ambajaya_logo.png" alt="Logo Ikan" class="fish-circle-logo">
-          </button>
-          <div class="fish-circle-meta" id="fishCircleMetaTrigger">
-            <span class="fish-circle-label">Pilih Tipe Ikan</span>
-            <span class="fish-circle-hint">Tekan tombol logo ikan untuk membuka daftar</span>
+      <!-- Pemilih Tipe Ikan: Tombol Bulat Logo Ikan + Panel Info Tipe Ikan Terpilih di Sampingnya -->
+      <div class="fish-selector-layout" id="fishSelectorLayout">
+        <section class="fish-circle-dropdown-section" id="fishDropdownSection">
+          <div class="fish-circle-trigger-row">
+            <button type="button" class="fish-circle-btn" id="btnToggleFishDropdown" aria-expanded="false"
+              aria-controls="fishDropdownMenu" title="Pilih Tipe Ikan">
+              <img src="Logo/ambajaya_logo.png" alt="Logo Ikan" class="fish-circle-logo">
+            </button>
+            <div class="fish-circle-meta" id="fishCircleMetaTrigger">
+              <span class="fish-circle-label">Pilih Tipe Ikan</span>
+              <span class="fish-circle-hint">Tekan tombol logo ikan untuk membuka daftar</span>
+            </div>
+            <svg class="fish-circle-chevron" id="fishCircleChevron" width="18" height="18" viewBox="0 0 24 24"
+              fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+              aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
           </div>
-          <svg class="fish-circle-chevron" id="fishCircleChevron" width="18" height="18" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="6 9 12 15 18 9"></polyline>
-          </svg>
-        </div>
 
-        <div class="fish-dropdown-panel" id="fishDropdownMenu" aria-hidden="true">
-          <div class="fish-dropdown-inner">
-            <div class="fish-pill-buttons fish-pill-vertical" id="fishPillButtonsContainer">
-              <!-- Tombol Koki, Guppy, Ikan Mas, dan + Tambah Tipe Ikan di-render via JavaScript -->
+          <div class="fish-dropdown-panel" id="fishDropdownMenu" aria-hidden="true">
+            <div class="fish-dropdown-inner">
+              <div class="fish-pill-buttons fish-pill-vertical" id="fishPillButtonsContainer">
+                <!-- Tombol Koki, Guppy, Ikan Mas, dan + Tambah Tipe Ikan di-render via JavaScript -->
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+
+        <!-- Panel Informasi Tipe Ikan yang Dipilih (Muncul di samping saat tabel/tombol tipe ikan diklik) -->
+        <aside class="fish-side-detail-card" id="fishActiveDetailCard" aria-live="polite" aria-hidden="true">
+          <!-- Diisi otomatis via JavaScript -->
+        </aside>
+      </div>
 
       <!-- Catatan Penting & Panduan Pemasangan IoT -->
       <section class="card panel-card system-info-card">
@@ -912,64 +921,84 @@
         </div>
         <div class="card-body">
           <div class="system-specs-grid">
-            <div class="system-spec-box">
-              <span class="system-spec-icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z">
-                  </path>
-                  <path d="M18 12v.5"></path>
-                  <path d="M16 17.93a9.77 9.77 0 0 1 0-11.86"></path>
-                  <path d="M7 10.67C5.4 9.5 3.6 9 2 9c.5 1.8.5 4.2 0 6 1.6 0 3.4-.5 5-1.67"></path>
-                </svg>
-              </span>
-              <div class="system-spec-content">
-                <span class="system-spec-label">KATEGORI IKAN</span>
-                <strong class="system-spec-value">Ikan Hias Kecil</strong>
-                <span class="system-spec-desc">Koki, Guppy, Ikan Mas, Cupang &amp; sejenisnya</span>
+            <div class="system-spec-box has-media">
+              <div class="system-spec-top-row">
+                <span class="system-spec-icon" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z">
+                    </path>
+                    <path d="M18 12v.5"></path>
+                    <path d="M16 17.93a9.77 9.77 0 0 1 0-11.86"></path>
+                    <path d="M7 10.67C5.4 9.5 3.6 9 2 9c.5 1.8.5 4.2 0 6 1.6 0 3.4-.5 5-1.67"></path>
+                  </svg>
+                </span>
+                <div class="system-spec-content">
+                  <span class="system-spec-label">KATEGORI IKAN</span>
+                  <strong class="system-spec-value">Ikan Hias Kecil</strong>
+                  <span class="system-spec-desc">Koki, Guppy, Ikan Mas, Cupang &amp; sejenisnya</span>
+                </div>
+              </div>
+              <div class="system-spec-media">
+                <img src="image/kategori_ikan_hias.jpg" alt="Contoh Ikan Hias Kecil (Guppy)" class="system-spec-photo"
+                  loading="lazy">
               </div>
             </div>
 
-            <div class="system-spec-box">
-              <span class="system-spec-icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <path
-                    d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z">
-                  </path>
-                  <path d="m3.3 7 8.7 5 8.7-5"></path>
-                  <path d="M12 22V12"></path>
-                </svg>
-              </span>
-              <div class="system-spec-content">
-                <span class="system-spec-label">UKURAN AKUARIUM</span>
-                <strong class="system-spec-value">40 &times; 30 &times; 30 cm</strong>
-                <span class="system-spec-desc">Volume daya tampung kisaran 40–60 Liter</span>
+            <div class="system-spec-box has-media">
+              <div class="system-spec-top-row">
+                <span class="system-spec-icon" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path
+                      d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z">
+                    </path>
+                    <path d="m3.3 7 8.7 5 8.7-5"></path>
+                    <path d="M12 22V12"></path>
+                  </svg>
+                </span>
+                <div class="system-spec-content">
+                  <span class="system-spec-label">UKURAN AKUARIUM</span>
+                  <strong class="system-spec-value">40 &times; 30 &times; 30 cm</strong>
+                  <span class="system-spec-desc">Volume daya tampung kisaran 40–60 Liter</span>
+                </div>
+              </div>
+              <div class="system-spec-media">
+                <img src="image/ukuran_akuarium.jpg" alt="Contoh Akuarium 40 x 30 x 30 cm" class="system-spec-photo" loading="lazy">
               </div>
             </div>
 
-            <div class="system-spec-box">
-              <span class="system-spec-icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M7 4h10l1 3v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V7l1-3z"></path>
-                  <path d="M9 4V2h6v2"></path>
-                  <circle cx="10" cy="14" r="1"></circle>
-                  <circle cx="14" cy="14" r="1"></circle>
-                  <circle cx="12" cy="11.5" r="1"></circle>
-                </svg>
-              </span>
-              <div class="system-spec-content">
-                <span class="system-spec-label">KAPASITAS WADAH PAKAN</span>
-                <strong class="system-spec-value">Maks. 360 Gram</strong>
-                <span class="system-spec-desc">Dipantau otomatis via sensor ultrasonik HC-SR04</span>
+            <div class="system-spec-box has-media">
+              <div class="system-spec-top-row">
+                <span class="system-spec-icon" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M7 4h10l1 3v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V7l1-3z"></path>
+                    <path d="M9 4V2h6v2"></path>
+                    <circle cx="10" cy="14" r="1"></circle>
+                    <circle cx="14" cy="14" r="1"></circle>
+                    <circle cx="12" cy="11.5" r="1"></circle>
+                  </svg>
+                </span>
+                <div class="system-spec-content">
+                  <span class="system-spec-label">KAPASITAS WADAH PAKAN</span>
+                  <strong class="system-spec-value">Sesuaikan Wadah Dengan Akuarium</strong>
+                  <span class="system-spec-desc">Dipantau dengan sensor ultrasonik HC-SR04</span>
+                </div>
+              </div>
+              <div class="system-spec-media is-contain">
+                <img src="image/wadah_pakan.jpg" alt="Wadah Pakan Otomatis dengan Sensor HC-SR04"
+                  class="system-spec-photo" loading="lazy">
               </div>
             </div>
           </div>
           <p class="system-info-note">
             Sistem ini dirancang untuk ikan hias berukuran kecil seperti ikan koki, guppy, dan sejenisnya.
-            Gunakan akuarium berukuran 40 &times; 30 &times; 30 cm dengan kapasitas 40–60 liter, serta wadah pakan
-            berkapasitas maksimal 360 gram yang dipantau secara otomatis oleh sensor ultrasonik HC-SR04.
+            Gunakan akuarium berukuran 30 &times; 15 &times; 30 cm (Lebih besar juga bisa) dengan kapasitas tampung yang
+            menyesuaikan, serta wadah
+            pakan
+            berkapasitas maksimal 360 gram (Sesuaikan dengan akuarium) yang dipantau secara otomatis oleh sensor
+            ultrasonik HC-SR04.
           </p>
         </div>
       </section>
@@ -982,7 +1011,8 @@
       <div class="view-page-header view-page-header-split">
         <div class="view-page-header-text">
           <h2 class="view-page-title">Kamera AR &amp; QR Code Ikan</h2>
-          <p class="view-page-subtitle">Arahkan kamera ke QR Code ikan untuk memunculkan kartu informasi AR secara langsung.</p>
+          <p class="view-page-subtitle">Arahkan kamera ke QR Code ikan untuk memunculkan kartu informasi AR secara
+            langsung.</p>
         </div>
         <button type="button" class="btn btn-outline btn-open-history" id="btnScrollToQrGallery">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
@@ -1040,7 +1070,8 @@
                 </svg>
               </div>
               <h4 id="arPlaceholderTitle">Kamera AR Belum Aktif</h4>
-              <p id="arPlaceholderDesc">Tekan tombol <strong>Mulai Kamera AR</strong> di bawah lalu arahkan kamera ke QR Code ikan untuk memunculkan informasi lengkap.</p>
+              <p id="arPlaceholderDesc">Tekan tombol <strong>Mulai Kamera AR</strong> di bawah lalu arahkan kamera ke QR
+                Code ikan untuk memunculkan informasi lengkap.</p>
               <button type="button" class="btn btn-primary" id="btnStartArOverlay">Mulai Kamera AR</button>
             </div>
 
@@ -1055,9 +1086,11 @@
             </div>
 
             <!-- panggung 3D Hologram AR (Melayang & mengikuti sudut QR secara realtime) -->
-            <div class="ar-3d-stage" id="ar3dStage" style="display: none;" role="region" aria-label="Hologram 3D AR Ikan">
+            <div class="ar-3d-stage" id="ar3dStage" style="display: none;" role="region"
+              aria-label="Hologram 3D AR Ikan">
               <div class="ar-hud-card ar-hud-3d" id="arHudCard">
-                <button type="button" class="ar-hud-close" id="btnArCloseHud" title="Tutup &amp; Scan Ulang" aria-label="Tutup kartu AR">&times;</button>
+                <button type="button" class="ar-hud-close" id="btnArCloseHud" title="Tutup &amp; Scan Ulang"
+                  aria-label="Tutup kartu AR">&times;</button>
 
                 <!-- Visual 3D Foto Ikan Melayang + Pedestal Hologram -->
                 <div class="ar-3d-fish-showcase">
@@ -1155,7 +1188,8 @@
             </span>
             <div>
               <h3>QR Code Ikan (Siap Scan &amp; Cetak)</h3>
-              <p class="card-subhead">Setiap QR berisi tipe ikan, takaran pakan per hari, informasi ikan, serta makanan yang tidak boleh diberikan.</p>
+              <p class="card-subhead">Setiap QR berisi tipe ikan, takaran pakan per hari, informasi ikan, serta makanan
+                yang tidak boleh diberikan.</p>
             </div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btnPrintAllQr">
@@ -1585,7 +1619,8 @@
                     <button type="button" class="btn-link-subtle fish-upload-clear" id="btnClearFishImage"
                       style="display: none;">Hapus foto</button>
                   </div>
-                  <small class="form-hint" id="newFishImageHint">Format JPG/PNG/WebP. Gambar akan tampil di samping tombol tipe ikan.</small>
+                  <small class="form-hint" id="newFishImageHint">Format JPG/PNG/WebP. Gambar akan tampil di samping
+                    tombol tipe ikan.</small>
                 </div>
               </div>
             </div>
@@ -1605,7 +1640,8 @@
             </div>
             <div class="form-group">
               <label for="newFishFeedDesc">Takaran &amp; Jadwal Pakan per Hari:</label>
-              <input type="text" id="newFishFeedDesc" placeholder="Contoh: 2x sehari (15-20 gram/hari), pelet mikro 1 mm">
+              <input type="text" id="newFishFeedDesc"
+                placeholder="Contoh: 2x sehari (15-20 gram/hari), pelet mikro 1 mm">
             </div>
             <div class="form-group">
               <label for="newFishNotes">Informasi Tentang Ikan:</label>

@@ -6438,6 +6438,181 @@ body.dark-theme .kp-alert {
   margin: 0;
 }
 
+/* Kartu Pemilih Tipe Ikan & Panel Detail di Sampingnya */
+.fish-selector-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+  gap: 1.15rem;
+  align-items: start;
+  margin-bottom: 1.25rem;
+}
+
+.fish-selector-layout .fish-circle-dropdown-section {
+  max-width: 100%;
+  margin: 0;
+}
+
+.fish-side-detail-card {
+  display: none;
+  flex-direction: column;
+  gap: 0.85rem;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1.15rem 1.3rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.fish-selector-layout.open .fish-side-detail-card {
+  display: flex;
+  animation: fishSideCardIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes fishSideCardIn {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.fish-side-detail-header {
+  display: flex;
+  align-items: center;
+  gap: 0.95rem;
+}
+
+.fish-side-detail-thumb-wrap {
+  width: 60px;
+  height: 60px;
+  min-width: 60px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1.5px solid rgba(24, 122, 124, 0.28);
+  background-color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.fish-side-detail-thumb-wrap.is-fallback {
+  padding: 6px;
+}
+
+.fish-side-detail-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fish-side-detail-thumb-wrap.is-fallback .fish-side-detail-thumb {
+  object-fit: contain;
+}
+
+.fish-side-detail-title-group {
+  flex: 1;
+  min-width: 0;
+}
+
+.fish-side-detail-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.fish-side-detail-title-row h3 {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--text-main);
+  letter-spacing: -0.015em;
+}
+
+.fish-side-detail-latin {
+  display: block;
+  margin-top: 0.14rem;
+  font-size: 0.8rem;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.fish-side-detail-desc {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.52;
+  color: var(--text-muted);
+}
+
+.fish-side-detail-specs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.fish-side-spec-box {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.62rem 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+}
+
+.fish-side-spec-box.full-width {
+  grid-column: 1 / -1;
+}
+
+.fish-side-spec-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+  color: var(--text-light);
+}
+
+.fish-side-spec-val {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.38;
+}
+
+.fish-side-spec-val.is-accent {
+  color: var(--primary);
+}
+
+body.dark-theme .fish-side-detail-card {
+  background-color: var(--bg-card);
+  border-color: var(--border);
+}
+
+body.dark-theme .fish-side-spec-box {
+  background-color: #182025;
+  border-color: var(--border);
+}
+
+body.dark-theme .fish-side-spec-val.is-accent {
+  color: #54c6c8;
+}
+
+@media (max-width: 860px) {
+  .fish-selector-layout {
+    grid-template-columns: 1fr;
+    gap: 0.85rem;
+  }
+
+  .fish-side-detail-specs {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Kartu Pemilih Tipe Ikan (Kiri Rapi seperti Referensi 2) */
 .fish-circle-dropdown-section {
   max-width: 440px;
@@ -6592,6 +6767,47 @@ body.dark-theme .system-spec-box {
 
 body.dark-theme .system-spec-icon {
   color: #54c6c8;
+}
+
+.system-spec-box.has-media {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 0.9rem;
+}
+
+.system-spec-top-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.9rem;
+}
+
+.system-spec-media {
+  width: 100%;
+  height: 175px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background-color: var(--bg-subtle);
+  margin-top: auto;
+}
+
+.system-spec-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.system-spec-media.is-contain {
+  height: 175px;
+  padding: 6px;
+}
+
+.system-spec-media.is-contain .system-spec-photo {
+  object-fit: contain;
 }
 
 .system-spec-content {

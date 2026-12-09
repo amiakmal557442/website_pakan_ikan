@@ -2271,17 +2271,25 @@ function initEventListeners() {
     btnOpenFishModalFromInfo.addEventListener('click', openFishModal);
   }
 
-  // Tombol Bulat Logo Ikan (Dropdown Animasi Turun Vertikal)
+  // Tombol Bulat Logo Ikan (Dropdown Animasi Turun Vertikal + Panel Info di Sampingnya)
+  const fishSelectorLayout = document.getElementById('fishSelectorLayout');
   const fishDropdownSection = document.getElementById('fishDropdownSection');
   const btnToggleFishDropdown = document.getElementById('btnToggleFishDropdown');
   const fishDropdownMenu = document.getElementById('fishDropdownMenu');
+  const fishActiveDetailCard = document.getElementById('fishActiveDetailCard');
   if (fishDropdownSection && btnToggleFishDropdown) {
     const triggerRow = fishDropdownSection.querySelector('.fish-circle-trigger-row');
     const toggleFishDropdown = () => {
       const isOpen = fishDropdownSection.classList.toggle('open');
+      if (fishSelectorLayout) {
+        fishSelectorLayout.classList.toggle('open', isOpen);
+      }
       btnToggleFishDropdown.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
       if (fishDropdownMenu) {
         fishDropdownMenu.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+      }
+      if (fishActiveDetailCard) {
+        fishActiveDetailCard.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
       }
     };
     if (triggerRow) {
@@ -2825,8 +2833,44 @@ function renderFishUI() {
     fishPillButtonsContainer.appendChild(addBtn);
   }
 
+  // Render Kartu Informasi Tipe Ikan yang Dipilih di Samping Dropdown
+  renderSelectedFishSideInfo(active);
+
   // Render Daftar Kartu di dalam Modal (bisa mode 'active-only' dari Dashboard atau 'manage' dari Menu Tipe Ikan)
   renderFishModalCards();
+}
+
+function renderSelectedFishSideInfo(fish) {
+  const detailCard = document.getElementById('fishActiveDetailCard');
+  if (!detailCard || !fish) return;
+
+  detailCard.innerHTML = `
+    <div class="fish-side-detail-header">
+      ${renderFishThumbHtml(fish, 'fish-side-detail-thumb')}
+      <div class="fish-side-detail-title-group">
+        <div class="fish-side-detail-title-row">
+          <h3>${escapeHtmlAttr(fish.name)}</h3>
+          <span class="status-pill status-safe" style="font-size:0.7rem; padding:0.14rem 0.5rem;">Sedang Aktif</span>
+        </div>
+        <span class="fish-side-detail-latin">${escapeHtmlAttr(fish.latinName || 'Spesies Kolam / Akuarium')}</span>
+      </div>
+    </div>
+    <p class="fish-side-detail-desc">${escapeHtmlAttr(fish.desc)}</p>
+    <div class="fish-side-detail-specs">
+      <div class="fish-side-spec-box">
+        <span class="fish-side-spec-label">Suhu Air Ideal</span>
+        <span class="fish-side-spec-val is-accent">${fish.tempMin} – ${fish.tempMax} °C</span>
+      </div>
+      <div class="fish-side-spec-box">
+        <span class="fish-side-spec-label">Batas Kekeruhan Maks</span>
+        <span class="fish-side-spec-val">&lt; ${fish.turbidityMax}%</span>
+      </div>
+      <div class="fish-side-spec-box full-width">
+        <span class="fish-side-spec-label">Karakteristik &amp; Rekomendasi Pakan</span>
+        <span class="fish-side-spec-val">${escapeHtmlAttr(fish.feedDesc)}</span>
+      </div>
+    </div>
+  `;
 }
 
 let fishModalMode = 'manage';
