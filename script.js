@@ -86,6 +86,7 @@ const DEFAULT_STATE = {
       fullName: 'Ikan Mas Koki',
       latinName: 'Carassius auratus',
       icon: '',
+      image: 'image/ikan_koki.jpeg',
       tempMin: 20,
       tempMax: 24,
       turbidityMax: 25,
@@ -98,6 +99,7 @@ const DEFAULT_STATE = {
       fullName: 'Ikan Guppy Hias',
       latinName: 'Poecilia reticulata',
       icon: '',
+      image: 'image/ikan_guppy.jfif',
       tempMin: 24,
       tempMax: 28,
       turbidityMax: 30,
@@ -110,6 +112,7 @@ const DEFAULT_STATE = {
       fullName: 'Ikan Mas Biasa / Kolam',
       latinName: 'Cyprinus carpio',
       icon: '',
+      image: 'image/ikan_mas.jfif',
       tempMin: 25,
       tempMax: 30,
       turbidityMax: 40,
@@ -151,12 +154,20 @@ function loadState() {
           s.grams = Math.max(5, Math.round(parseFloat(s.grams) || 25));
         });
       }
-      // Sanitasi data tipe ikan (Koki, Guppy, Ikan Mas)
+      // Sanitasi data tipe ikan (Koki, Guppy, Ikan Mas) + pastikan gambar bawaan terisi
+      const defaultFishImgMap = {
+        'koki': 'image/ikan_koki.jpeg',
+        'guppy': 'image/ikan_guppy.jfif',
+        'ikan-mas': 'image/ikan_mas.jfif'
+      };
       if (!Array.isArray(merged.fishTypes) || merged.fishTypes.length === 0) {
         merged.fishTypes = [...DEFAULT_STATE.fishTypes];
       } else {
         merged.fishTypes.forEach(f => {
           f.icon = '';
+          if (!f.image && defaultFishImgMap[f.id]) {
+            f.image = defaultFishImgMap[f.id];
+          }
         });
       }
       if (!merged.selectedFishId) {
@@ -354,6 +365,12 @@ const newFishTurbMax = document.getElementById('newFishTurbMax');
 const newFishIcon = document.getElementById('newFishIcon');
 const newFishFeedDesc = document.getElementById('newFishFeedDesc');
 const newFishNotes = document.getElementById('newFishNotes');
+const newFishImageInput = document.getElementById('newFishImageInput');
+const newFishImagePreview = document.getElementById('newFishImagePreview');
+const newFishImagePlaceholder = document.getElementById('newFishImagePlaceholder');
+const btnClearFishImage = document.getElementById('btnClearFishImage');
+const newFishImageHint = document.getElementById('newFishImageHint');
+let pendingNewFishImageDataUrl = '';
 const tempLabelCold = document.getElementById('tempLabelCold');
 const tempLabelIdeal = document.getElementById('tempLabelIdeal');
 const tempLabelWarm = document.getElementById('tempLabelWarm');
@@ -2223,6 +2240,12 @@ function initEventListeners() {
   if (btnSaveNewFish) {
     btnSaveNewFish.addEventListener('click', saveNewFishType);
   }
+  if (newFishImageInput) {
+    newFishImageInput.addEventListener('change', handleNewFishImageSelect);
+  }
+  if (btnClearFishImage) {
+    btnClearFishImage.addEventListener('click', resetNewFishImageInput);
+  }
 
   const btnOpenFishModalFromInfo = document.getElementById('btnOpenFishModalFromInfo');
   if (btnOpenFishModalFromInfo) {
@@ -2615,6 +2638,102 @@ function selectFishType(fishId) {
   syncFishProfileToFirebase(target);
 }
 
+function escapeHtmlAttr(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function getFishThumbnailSrc(fish) {
+  if (fish && typeof fish.image === 'string' && fish.image.trim()) {
+    return fish.image.trim();
+  }
+  const fallbackMap = {
+    'koki': 'image/ikan_koki.jpeg',
+    'guppy': 'image/ikan_guppy.jfif',
+    'ikan-mas': 'image/ikan_mas.jfif'
+  };
+  return (fish && fallbackMap[fish.id]) || 'Logo/ambajaya_logo.png';
+}
+
+function renderFishThumbHtml(fish, thumbClass = 'fish-pill-thumb') {
+  const src = getFishThumbnailSrc(fish);
+  const alt = escapeHtmlAttr(fish?.name || 'Ikan');
+  const isFallbackLogo = (src === 'Logo/ambajaya_logo.png');
+  return `<span class="${thumbClass}-wrap ${isFallbackLogo ? 'is-fallback' : ''}"><img src="${escapeHtmlAttr(src)}" alt="${alt}" class="${thumbClass}" loading="lazy" onerror="this.onerror=null;this.src='Logo/ambajaya_logo.png';this.parentElement.classList.add('is-fallback');"></span>`;
+}
+
+function resetNewFishImageInput() {
+  pendingNewFishImageDataUrl = '';
+  if (newFishImageInput) newFishImageInput.value = '';
+  if (newFishImagePreview) {
+    newFishImagePreview.src = '';
+    newFishImagePreview.style.display = 'none';
+  }
+  if (newFishImagePlaceholder) newFishImagePlaceholder.style.display = 'inline-flex';
+  if (btnClearFishImage) btnClearFishImage.style.display = 'none';
+  if (newFishImageHint) {
+    newFishImageHint.textContent = 'Format JPG/PNG/WebP. Gambar akan tampil di samping tombol tipe ikan.';
+  }
+}
+
+function handleNewFishImageSelect(e) {
+  const file = e.target && e.target.files ? e.target.files[0] : null;
+  if (!file) {
+    resetNewFishImageInput();
+    return;
+  }
+  if (!file.type || !file.type.startsWith('image/')) {
+    alert('Harap pilih file gambar yang valid (JPG, PNG, WebP, atau GIF).');
+    resetNewFishImageInput();
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        // Crop kotak di tengah & kompres ke 160x160 agar ringan disimpan di localStorage
+        const targetSize = 160;
+        const canvas = document.createElement('canvas');
+        canvas.width = targetSize;
+        canvas.height = targetSize;
+        const ctx = canvas.getContext('2d');
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) / 2;
+        const sy = (img.height - side) / 2;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, targetSize, targetSize);
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, targetSize, targetSize);
+
+        pendingNewFishImageDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        if (newFishImagePreview) {
+          newFishImagePreview.src = pendingNewFishImageDataUrl;
+          newFishImagePreview.style.display = 'block';
+        }
+        if (newFishImagePlaceholder) newFishImagePlaceholder.style.display = 'none';
+        if (btnClearFishImage) btnClearFishImage.style.display = 'inline-flex';
+        if (newFishImageHint) {
+          newFishImageHint.textContent = `Siap digunakan (${file.name}) — otomatis dioptimalkan untuk tombol ikan.`;
+        }
+      } catch (err) {
+        console.warn('Gagal memproses gambar ikan:', err);
+        alert('Gagal memproses gambar. Coba pilih file gambar lain.');
+        resetNewFishImageInput();
+      }
+    };
+    img.onerror = () => {
+      alert('File gambar tidak dapat dibaca. Coba pilih gambar lain.');
+      resetNewFishImageInput();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
 function renderFishUI() {
   const active = getActiveFish();
   const maxTurb = active.turbidityMax || 30;
@@ -2635,7 +2754,7 @@ function renderFishUI() {
   if (turbLabelModerate) turbLabelModerate.textContent = 'Jernih';
   if (turbLabelDirty) turbLabelDirty.textContent = '100%';
 
-  // Render Deretan Tombol Pill di Dashboard
+  // Render Deretan Tombol Pill di Dropdown Tipe Ikan (dengan gambar di samping setiap tombol)
   if (fishPillButtonsContainer) {
     fishPillButtonsContainer.innerHTML = '';
     appState.fishTypes.forEach(fish => {
@@ -2643,7 +2762,7 @@ function renderFishUI() {
       btn.type = 'button';
       btn.className = `fish-pill-btn ${fish.id === active.id ? 'active' : ''}`;
       btn.dataset.fishId = fish.id;
-      btn.innerHTML = `<span>${fish.name}</span>`;
+      btn.innerHTML = `${renderFishThumbHtml(fish, 'fish-pill-thumb')}<span class="fish-pill-name">${escapeHtmlAttr(fish.name)}</span>`;
       btn.addEventListener('click', () => {
         selectFishType(fish.id);
       });
@@ -2654,7 +2773,15 @@ function renderFishUI() {
     const addBtn = document.createElement('button');
     addBtn.type = 'button';
     addBtn.className = 'fish-pill-btn fish-pill-btn-add';
-    addBtn.innerHTML = `<span>+ Tambah Tipe Ikan</span>`;
+    addBtn.innerHTML = `
+      <span class="fish-pill-add-icon" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+      </span>
+      <span class="fish-pill-name">Tambah Tipe Ikan</span>
+    `;
     addBtn.addEventListener('click', () => {
       openFishModal();
       if (addFishFormBox) addFishFormBox.style.display = 'block';
@@ -2672,17 +2799,18 @@ function renderFishUI() {
       card.className = `fish-card-item ${isSelected ? 'active' : ''}`;
       card.innerHTML = `
         <div class="fish-card-left">
+          ${renderFishThumbHtml(fish, 'fish-card-thumb')}
           <div class="fish-card-details">
             <h4>
-              ${fish.name}
+              ${escapeHtmlAttr(fish.name)}
               ${isSelected ? '<span class="status-pill status-safe" style="font-size:0.7rem; padding:0.1rem 0.45rem;">Sedang Aktif</span>' : ''}
             </h4>
-            <span class="fish-latin">${fish.latinName || 'Spesies Kolam / Akuarium'}</span>
-            <p class="fish-card-desc">${fish.desc}</p>
+            <span class="fish-latin">${escapeHtmlAttr(fish.latinName || 'Spesies Kolam / Akuarium')}</span>
+            <p class="fish-card-desc">${escapeHtmlAttr(fish.desc)}</p>
             <div class="fish-specs-row">
               <span class="fish-spec-chip highlight">Suhu: ${fish.tempMin} - ${fish.tempMax} °C</span>
               <span class="fish-spec-chip">Keruh: &lt; ${fish.turbidityMax}%</span>
-              <span class="fish-spec-chip">${fish.feedDesc}</span>
+              <span class="fish-spec-chip">${escapeHtmlAttr(fish.feedDesc)}</span>
             </div>
           </div>
         </div>
@@ -2770,6 +2898,7 @@ function saveNewFishType() {
     name: name,
     latinName: '',
     icon: '',
+    image: pendingNewFishImageDataUrl || '',
     tempMin: tempMin,
     tempMax: tempMax,
     turbidityMax: validTurbMax,
@@ -2783,6 +2912,7 @@ function saveNewFishType() {
 
   // Reset form
   newFishName.value = '';
+  resetNewFishImageInput();
   if (newFishFeedDesc) newFishFeedDesc.value = '';
   if (newFishNotes) newFishNotes.value = '';
   if (addFishFormBox) addFishFormBox.style.display = 'none';

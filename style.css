@@ -7124,3 +7124,206 @@ body.dark-theme .donut-progress-ring {
 body.dark-theme .ring-color-done {
   background-color: #249699;
 }
+
+
+/* ==========================================================================
+   GAMBAR TIPE IKAN PADA TOMBOL DROPDOWN, KARTU MODAL & FORM UPLOAD
+   ========================================================================== */
+
+.fish-pill-vertical .fish-pill-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.78rem;
+  padding: 0.48rem 0.85rem;
+  min-height: 48px;
+  border-radius: 12px;
+}
+
+.fish-pill-thumb-wrap {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1.5px solid rgba(24, 122, 124, 0.24);
+  background-color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.fish-pill-thumb-wrap.is-fallback {
+  padding: 4px;
+}
+
+.fish-pill-btn.active .fish-pill-thumb-wrap {
+  border-color: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
+}
+
+.fish-pill-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fish-pill-thumb-wrap.is-fallback .fish-pill-thumb {
+  object-fit: contain;
+}
+
+.fish-pill-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+}
+
+.fish-pill-add-icon {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--border-strong);
+  background-color: var(--bg-card);
+  color: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+body.dark-theme .fish-pill-add-icon {
+  background-color: #141b1f;
+  border-color: var(--border-strong);
+  color: #54c6c8;
+}
+
+/* Thumbnail Foto Ikan di Modal Kelola Tipe Ikan */
+.fish-card-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+}
+
+.fish-card-thumb-wrap {
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background-color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.fish-card-thumb-wrap.is-fallback {
+  padding: 6px;
+}
+
+.fish-card-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fish-card-thumb-wrap.is-fallback .fish-card-thumb {
+  object-fit: contain;
+}
+
+/* Form Upload Gambar Ikan + Preview Langsung */
+.fish-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.72rem 0.85rem;
+  background-color: var(--bg-subtle);
+  border: 1px dashed var(--border-strong);
+  border-radius: 12px;
+}
+
+body.dark-theme .fish-upload-row {
+  background-color: #141a1e;
+  border-color: var(--border-strong);
+}
+
+.fish-upload-preview {
+  width: 54px;
+  height: 54px;
+  min-width: 54px;
+  border-radius: 50%;
+  overflow: hidden;
+  background-color: var(--bg-card);
+  border: 1.5px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.fish-upload-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fish-upload-placeholder {
+  color: var(--text-light);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fish-upload-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.fish-upload-btn-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.fish-upload-trigger {
+  cursor: pointer;
+  margin: 0 !important;
+  display: inline-flex !important;
+  align-items: center;
+  width: auto !important;
+}
+
+.fish-upload-clear {
+  font-size: 0.78rem;
+  color: var(--danger);
+  cursor: pointer;
+  padding: 0;
+}
+
+.fish-upload-clear:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 480px) {
+  .fish-card-left {
+    gap: 0.7rem;
+  }
+
+  .fish-card-thumb-wrap {
+    width: 46px;
+    height: 46px;
+    min-width: 46px;
+  }
+}
