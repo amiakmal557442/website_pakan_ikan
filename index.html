@@ -246,7 +246,10 @@
           <p id="currentDateTime">Memuat waktu sistem...</p>
         </div>
         <div class="dashboard-hero-bar">
-          <div class="quick-pill" id="quickPillFish" style="cursor: pointer;" title="Klik untuk mengelola tipe ikan">
+          <div class="quick-pill quick-pill-fish" id="quickPillFish" style="cursor: pointer;" title="Klik untuk mengelola tipe ikan">
+            <span class="quick-pill-thumb-wrap" id="activeFishPillThumbWrap">
+              <img src="image/ikan_koki.jpeg" alt="Ikan Koki" class="quick-pill-thumb" id="activeFishPillThumb">
+            </span>
             <span class="pill-label">Tipe Ikan:</span>
             <span class="pill-value" id="activeFishPillText">Ikan Koki</span>
           </div>
@@ -1317,23 +1320,23 @@
   <div class="modal-backdrop" id="fishTypeModal" style="display: none;">
     <div class="modal-dialog modal-dialog-lg">
       <div class="modal-header">
-        <h3>Pilih &amp; Kelola Tipe Ikan</h3>
+        <h3 id="fishModalTitle">Pilih &amp; Kelola Tipe Ikan</h3>
         <button class="modal-close" id="btnCloseFishModal">&times;</button>
       </div>
       <div class="modal-body">
-        <p class="modal-text">
+        <p class="modal-text" id="fishModalIntroText">
           Pilih tipe ikan yang sedang Anda pelihara. Ambang batas parameter suhu ideal, toleransi kekeruhan, dan
           rekomendasi pakan akan otomatis disesuaikan secara real-time.
         </p>
 
         <!-- Daftar Tipe Ikan Tersedia (Koki, Guppy, Ikan Mas, dll) -->
-        <h4 class="iot-section-title">Daftar Tipe Ikan Tersedia</h4>
+        <h4 class="iot-section-title" id="fishModalListTitle">Daftar Tipe Ikan Tersedia</h4>
         <div class="fish-cards-grid" id="fishCardsList">
           <!-- Di-render secara dinamis oleh JavaScript -->
         </div>
 
         <!-- Bagian Tambah Tipe Ikan Baru -->
-        <div class="add-fish-section">
+        <div class="add-fish-section" id="addFishSection">
           <div class="add-fish-header">
             <h4 class="iot-section-title" style="margin: 0; border-bottom: none;">Tambah Tipe Ikan Baru</h4>
             <button type="button" class="btn btn-sm btn-outline" id="btnToggleAddFishForm">+ Buka Form</button>

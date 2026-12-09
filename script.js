@@ -2218,7 +2218,7 @@ function initEventListeners() {
 
   // Modal Tipe Ikan
   if (quickPillFish) {
-    quickPillFish.addEventListener('click', openFishModal);
+    quickPillFish.addEventListener('click', () => openFishModal('active-only'));
   }
   if (btnCloseFishModal) {
     btnCloseFishModal.addEventListener('click', closeFishModal);
@@ -2739,9 +2739,25 @@ function renderFishUI() {
   const maxTurb = active.turbidityMax || 30;
   const dangerTurb = maxTurb + 15;
 
-  // Update Teks di Banner Atas
+  // Update Teks & Gambar di Banner Atas Dashboard
   if (activeFishPillText) {
     activeFishPillText.textContent = active.name;
+  }
+  const activeFishThumb = document.getElementById('activeFishPillThumb');
+  const activeFishThumbWrap = document.getElementById('activeFishPillThumbWrap');
+  if (activeFishThumb) {
+    const thumbSrc = getFishThumbnailSrc(active);
+    const isFallback = (thumbSrc === 'Logo/ambajaya_logo.png');
+    activeFishThumb.src = thumbSrc;
+    activeFishThumb.alt = active.name || 'Ikan';
+    activeFishThumb.onerror = function () {
+      this.onerror = null;
+      this.src = 'Logo/ambajaya_logo.png';
+      if (activeFishThumbWrap) activeFishThumbWrap.classList.add('is-fallback');
+    };
+    if (activeFishThumbWrap) {
+      activeFishThumbWrap.classList.toggle('is-fallback', isFallback);
+    }
   }
 
   // Update Label Rentang Skala Suhu di Kartu Suhu Air (ringkas & rapi)
@@ -2783,83 +2799,116 @@ function renderFishUI() {
       <span class="fish-pill-name">Tambah Tipe Ikan</span>
     `;
     addBtn.addEventListener('click', () => {
-      openFishModal();
+      openFishModal('manage');
       if (addFishFormBox) addFishFormBox.style.display = 'block';
       if (btnToggleAddFishForm) btnToggleAddFishForm.textContent = '✕ Tutup Form';
     });
     fishPillButtonsContainer.appendChild(addBtn);
   }
 
-  // Render Daftar Kartu di dalam Modal
-  if (fishCardsList) {
-    fishCardsList.innerHTML = '';
-    appState.fishTypes.forEach(fish => {
-      const isSelected = fish.id === active.id;
-      const card = document.createElement('div');
-      card.className = `fish-card-item ${isSelected ? 'active' : ''}`;
-      card.innerHTML = `
-        <div class="fish-card-left">
-          ${renderFishThumbHtml(fish, 'fish-card-thumb')}
-          <div class="fish-card-details">
-            <h4>
-              ${escapeHtmlAttr(fish.name)}
-              ${isSelected ? '<span class="status-pill status-safe" style="font-size:0.7rem; padding:0.1rem 0.45rem;">Sedang Aktif</span>' : ''}
-            </h4>
-            <span class="fish-latin">${escapeHtmlAttr(fish.latinName || 'Spesies Kolam / Akuarium')}</span>
-            <p class="fish-card-desc">${escapeHtmlAttr(fish.desc)}</p>
-            <div class="fish-specs-row">
-              <span class="fish-spec-chip highlight">Suhu: ${fish.tempMin} - ${fish.tempMax} °C</span>
-              <span class="fish-spec-chip">Keruh: &lt; ${fish.turbidityMax}%</span>
-              <span class="fish-spec-chip">${escapeHtmlAttr(fish.feedDesc)}</span>
-            </div>
-          </div>
-        </div>
-        <div class="fish-card-actions">
-          ${isSelected
-          ? '<button type="button" class="btn btn-sm btn-primary" disabled style="opacity:0.9; cursor:default;">Aktif</button>'
-          : `<button type="button" class="btn btn-sm btn-outline btn-select-fish" data-fish-id="${fish.id}">Pilih Ikan</button>`
-        }
-          ${!['koki', 'guppy', 'ikan-mas'].includes(fish.id)
-          ? `<button type="button" class="btn-link-subtle btn-delete-fish" data-fish-id="${fish.id}" style="color:#ef4444; font-size:0.75rem; margin-top:0.25rem;">Hapus</button>`
-          : ''
-        }
-        </div>
-      `;
-
-      // Event listener tombol pilih ikan
-      const selectBtn = card.querySelector('.btn-select-fish');
-      if (selectBtn) {
-        selectBtn.addEventListener('click', () => {
-          selectFishType(fish.id);
-          closeFishModal();
-        });
-      }
-
-      // Event listener tombol hapus (untuk ikan kustom tambahan)
-      const deleteBtn = card.querySelector('.btn-delete-fish');
-      if (deleteBtn) {
-        deleteBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (confirm(`Hapus profil ikan "${fish.name}"?`)) {
-            appState.fishTypes = appState.fishTypes.filter(f => f.id !== fish.id);
-            if (appState.selectedFishId === fish.id) {
-              appState.selectedFishId = 'koki';
-            }
-            saveState();
-            renderFishUI();
-            renderSensors();
-            renderWaterTextSummary();
-            syncFishProfileToFirebase(getActiveFish());
-          }
-        });
-      }
-
-      fishCardsList.appendChild(card);
-    });
-  }
+  // Render Daftar Kartu di dalam Modal (bisa mode 'active-only' dari Dashboard atau 'manage' dari Menu Tipe Ikan)
+  renderFishModalCards();
 }
 
-function openFishModal() {
+let fishModalMode = 'manage';
+
+function renderFishModalCards() {
+  if (!fishCardsList) return;
+  const active = getActiveFish();
+  const isActiveOnly = (fishModalMode === 'active-only');
+
+  const modalTitle = document.getElementById('fishModalTitle');
+  const modalIntro = document.getElementById('fishModalIntroText');
+  const modalListTitle = document.getElementById('fishModalListTitle');
+  const addFishSection = document.getElementById('addFishSection');
+
+  if (modalTitle) {
+    modalTitle.textContent = isActiveOnly ? `Detail Tipe Ikan — ${active.name}` : 'Pilih & Kelola Tipe Ikan';
+  }
+  if (modalIntro) {
+    modalIntro.textContent = isActiveOnly
+      ? 'Informasi parameter suhu ideal, batas kekeruhan, dan rekomendasi pakan untuk tipe ikan yang sedang aktif.'
+      : 'Pilih tipe ikan yang sedang Anda pelihara. Ambang batas parameter suhu ideal, toleransi kekeruhan, dan rekomendasi pakan akan otomatis disesuaikan secara real-time.';
+  }
+  if (modalListTitle) {
+    modalListTitle.style.display = isActiveOnly ? 'none' : '';
+  }
+  if (addFishSection) {
+    addFishSection.style.display = isActiveOnly ? 'none' : '';
+  }
+
+  const fishListToRender = isActiveOnly ? [active] : appState.fishTypes;
+  fishCardsList.innerHTML = '';
+
+  fishListToRender.forEach(fish => {
+    const isSelected = fish.id === active.id;
+    const card = document.createElement('div');
+    card.className = `fish-card-item ${isSelected ? 'active' : ''} ${isActiveOnly ? 'fish-card-showcase' : ''}`;
+    card.innerHTML = `
+      <div class="fish-card-left">
+        ${renderFishThumbHtml(fish, 'fish-card-thumb')}
+        <div class="fish-card-details">
+          <h4>
+            ${escapeHtmlAttr(fish.name)}
+            ${isSelected ? '<span class="status-pill status-safe" style="font-size:0.7rem; padding:0.1rem 0.45rem;">Sedang Aktif</span>' : ''}
+          </h4>
+          <span class="fish-latin">${escapeHtmlAttr(fish.latinName || 'Spesies Kolam / Akuarium')}</span>
+          <p class="fish-card-desc">${escapeHtmlAttr(fish.desc)}</p>
+          <div class="fish-specs-row">
+            <span class="fish-spec-chip highlight">Suhu: ${fish.tempMin} - ${fish.tempMax} °C</span>
+            <span class="fish-spec-chip">Keruh: &lt; ${fish.turbidityMax}%</span>
+            <span class="fish-spec-chip">${escapeHtmlAttr(fish.feedDesc)}</span>
+          </div>
+        </div>
+      </div>
+      ${isActiveOnly ? '' : `
+      <div class="fish-card-actions">
+        ${isSelected
+        ? '<button type="button" class="btn btn-sm btn-primary" disabled style="opacity:0.9; cursor:default;">Aktif</button>'
+        : `<button type="button" class="btn btn-sm btn-outline btn-select-fish" data-fish-id="${fish.id}">Pilih Ikan</button>`
+      }
+        ${!['koki', 'guppy', 'ikan-mas'].includes(fish.id)
+        ? `<button type="button" class="btn-link-subtle btn-delete-fish" data-fish-id="${fish.id}" style="color:#ef4444; font-size:0.75rem; margin-top:0.25rem;">Hapus</button>`
+        : ''
+      }
+      </div>`}
+    `;
+
+    // Event listener tombol pilih ikan
+    const selectBtn = card.querySelector('.btn-select-fish');
+    if (selectBtn) {
+      selectBtn.addEventListener('click', () => {
+        selectFishType(fish.id);
+        closeFishModal();
+      });
+    }
+
+    // Event listener tombol hapus (untuk ikan kustom tambahan)
+    const deleteBtn = card.querySelector('.btn-delete-fish');
+    if (deleteBtn) {
+      deleteBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (confirm(`Hapus profil ikan "${fish.name}"?`)) {
+          appState.fishTypes = appState.fishTypes.filter(f => f.id !== fish.id);
+          if (appState.selectedFishId === fish.id) {
+            appState.selectedFishId = 'koki';
+          }
+          saveState();
+          renderFishUI();
+          renderSensors();
+          renderWaterTextSummary();
+          syncFishProfileToFirebase(getActiveFish());
+        }
+      });
+    }
+
+    fishCardsList.appendChild(card);
+  });
+}
+
+function openFishModal(mode = 'manage') {
+  fishModalMode = (mode === 'active-only') ? 'active-only' : 'manage';
+  renderFishModalCards();
   if (fishTypeModal) {
     fishTypeModal.style.display = 'flex';
   }
