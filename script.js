@@ -90,8 +90,10 @@ const DEFAULT_STATE = {
       tempMin: 20,
       tempMax: 24,
       turbidityMax: 25,
+      dailyFeed: '2-3x sehari (50-75 gram/hari, porsi habis dalam 2-3 menit)',
       feedDesc: 'Pelet mudah cerna 2,5 detik (25g), 2-3x sehari (lambat tenggelam)',
-      desc: 'Ikan mas koki bertubuh bulat dengan nafsu makan besar. Membutuhkan air sejuk, filtrasi bersih, dan aerasi kaya oksigen.'
+      desc: 'Ikan mas koki bertubuh bulat dengan nafsu makan besar dan tidak memiliki lambung sejati. Membutuhkan air sejuk (20-24°C), filtrasi bersih, dan aerasi kaya oksigen.',
+      forbiddenFood: 'Roti tawar, nasi, sisa makanan berminyak/berbumbu, daging berlemak, pakan basi/berjamur, serta pelet terlalu besar yang memicu gangguan kantung renang (swim bladder).'
     },
     {
       id: 'guppy',
@@ -103,8 +105,10 @@ const DEFAULT_STATE = {
       tempMin: 24,
       tempMax: 28,
       turbidityMax: 30,
+      dailyFeed: '2x sehari (10-20 gram/hari, pelet mikro/flake halus secukupnya)',
       feedDesc: 'Pelet mikro / flake halus 1 detik (10g), 2x sehari',
-      desc: 'Ikan hias mungil yang berenang lincah di permukaan air. Menyukai air tropis bersuhu hangat stabil dan arus tenang.'
+      desc: 'Ikan hias tropis mungil yang berenang lincah di permukaan air. Menyukai air hangat stabil (24-28°C), jernih (< 30%), dan arus tenang.',
+      forbiddenFood: 'Pelet butiran besar (terlalu besar untuk mulut guppy), roti/biskuit, makanan pedas/asin/berminyak, cacing kotor tanpa karantina, serta pakan basi.'
     },
     {
       id: 'ikan-mas',
@@ -116,8 +120,10 @@ const DEFAULT_STATE = {
       tempMin: 25,
       tempMax: 30,
       turbidityMax: 40,
+      dailyFeed: '3x sehari (75-100 gram/hari, dibagi sesi pagi, siang & sore)',
       feedDesc: 'Pelet standar 2,5 - 5 detik (25g-50g), 3x sehari',
-      desc: 'Ikan omnivora yang tangguh dan rakus di semua lapisan kolam. Mampu beradaptasi dengan variasi suhu dan kekeruhan air yang lebih luas.'
+      desc: 'Ikan omnivora yang tangguh dan aktif mencari makan di semua lapisan kolam. Mampu beradaptasi dengan rentang suhu 25-30°C dan kekeruhan hingga < 40%.',
+      forbiddenFood: 'Makanan basi/berjamur, sisa makanan berlemak/berminyak/berbumbu tajam, roti berlebihan, tulang/benda keras, serta limbah dapur berbahan kimia.'
     }
   ],
 
@@ -154,19 +160,22 @@ function loadState() {
           s.grams = Math.max(5, Math.round(parseFloat(s.grams) || 25));
         });
       }
-      // Sanitasi data tipe ikan (Koki, Guppy, Ikan Mas) + pastikan gambar bawaan terisi
-      const defaultFishImgMap = {
-        'koki': 'image/ikan_koki.jpeg',
-        'guppy': 'image/ikan_guppy.jfif',
-        'ikan-mas': 'image/ikan_mas.jfif'
-      };
+      // Sanitasi data tipe ikan (Koki, Guppy, Ikan Mas) + pastikan gambar & info AR bawaan terisi
+      const defaultFishMap = {};
+      DEFAULT_STATE.fishTypes.forEach(df => { defaultFishMap[df.id] = df; });
       if (!Array.isArray(merged.fishTypes) || merged.fishTypes.length === 0) {
         merged.fishTypes = [...DEFAULT_STATE.fishTypes];
       } else {
         merged.fishTypes.forEach(f => {
           f.icon = '';
-          if (!f.image && defaultFishImgMap[f.id]) {
-            f.image = defaultFishImgMap[f.id];
+          const def = defaultFishMap[f.id];
+          if (def) {
+            if (!f.image) f.image = def.image;
+            if (!f.dailyFeed) f.dailyFeed = def.dailyFeed;
+            if (!f.forbiddenFood) f.forbiddenFood = def.forbiddenFood;
+          } else {
+            if (!f.dailyFeed) f.dailyFeed = f.feedDesc || '2x sehari sesuai porsi standar';
+            if (!f.forbiddenFood) f.forbiddenFood = 'Roti, nasi, makanan berminyak/berbumbu, pakan basi/berjamur, atau ukuran pelet terlalu besar.';
           }
         });
       }
@@ -365,6 +374,7 @@ const newFishTurbMax = document.getElementById('newFishTurbMax');
 const newFishIcon = document.getElementById('newFishIcon');
 const newFishFeedDesc = document.getElementById('newFishFeedDesc');
 const newFishNotes = document.getElementById('newFishNotes');
+const newFishForbidden = document.getElementById('newFishForbidden');
 const newFishImageInput = document.getElementById('newFishImageInput');
 const newFishImagePreview = document.getElementById('newFishImagePreview');
 const newFishImagePlaceholder = document.getElementById('newFishImagePlaceholder');
@@ -423,6 +433,7 @@ document.addEventListener('DOMContentLoaded', () => {
   syncFishProfileToFirebase(getActiveFish());
   renderFeedChart();
   initEventListeners();
+  initArFeature();
   startSensorMonitoring();
 });
 
@@ -492,6 +503,14 @@ function switchView(viewName) {
     renderFeedChart();
   } else if (viewName === 'water-report' && typeof renderWaterTextSummary === 'function') {
     renderWaterTextSummary();
+  } else if (viewName === 'ar-camera') {
+    if (typeof renderArQrGallery === 'function') renderArQrGallery();
+    if (typeof startArCamera === 'function') startArCamera();
+  }
+
+  // Matikan kamera AR otomatis saat berpindah ke halaman lain agar hemat daya
+  if (viewName !== 'ar-camera' && typeof stopArCamera === 'function') {
+    stopArCamera();
   }
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2897,6 +2916,7 @@ function renderFishModalCards() {
           renderFishUI();
           renderSensors();
           renderWaterTextSummary();
+          if (typeof renderArQrGallery === 'function') renderArQrGallery();
           syncFishProfileToFirebase(getActiveFish());
         }
       });
@@ -2926,8 +2946,9 @@ function saveNewFishType() {
   const tempMin = parseFloat(newFishTempMin.value);
   const tempMax = parseFloat(newFishTempMax.value);
   const turbMax = parseFloat(newFishTurbMax.value);
-  const feedDesc = (newFishFeedDesc && newFishFeedDesc.value.trim()) || 'Porsi pakan standar harian';
+  const feedDesc = (newFishFeedDesc && newFishFeedDesc.value.trim()) || '2x sehari (porsi pakan standar harian)';
   const desc = (newFishNotes && newFishNotes.value.trim()) || `Tipe ikan budidaya baru yang ditambahkan ke sistem.`;
+  const forbiddenFood = (newFishForbidden && newFishForbidden.value.trim()) || 'Roti, nasi, makanan berminyak/berbumbu, pakan basi/berjamur, serta pelet yang terlalu besar.';
 
   if (!name) {
     alert('Harap masukkan nama tipe ikan!');
@@ -2951,8 +2972,10 @@ function saveNewFishType() {
     tempMin: tempMin,
     tempMax: tempMax,
     turbidityMax: validTurbMax,
+    dailyFeed: feedDesc,
     feedDesc: feedDesc,
-    desc: desc
+    desc: desc,
+    forbiddenFood: forbiddenFood
   };
 
   appState.fishTypes.push(newFish);
@@ -2964,12 +2987,14 @@ function saveNewFishType() {
   resetNewFishImageInput();
   if (newFishFeedDesc) newFishFeedDesc.value = '';
   if (newFishNotes) newFishNotes.value = '';
+  if (newFishForbidden) newFishForbidden.value = '';
   if (addFishFormBox) addFishFormBox.style.display = 'none';
   if (btnToggleAddFishForm) btnToggleAddFishForm.textContent = '+ Buka Form';
 
   renderFishUI();
   renderSensors();
   renderWaterTextSummary();
+  if (typeof renderArQrGallery === 'function') renderArQrGallery();
   syncFishProfileToFirebase(newFish);
   alert(`Berhasil menambahkan tipe ikan "${name}" dan mengaktifkannya!`);
 }
@@ -3151,4 +3176,1125 @@ function renderFeedChart() {
       feedChartFooterNote.innerHTML = `<span>Kebutuhan harian <strong>${activeFish.name}</strong> baru terpenuhi ${percent}%. Pastikan dispenser berjalan sesuai jadwal otomatis.</span>`;
     }
   }
+}
+
+
+// ========================================================
+// 16. KAMERA AR & GENERATOR QR CODE INFORMASI IKAN
+// ========================================================
+let arMediaStream = null;
+let arAnimFrameId = null;
+let arIsRunning = false;
+let arFacingMode = 'environment';
+let arLastScanAt = 0;
+let arDecodeCanvas = null;
+let arDecodeCtx = null;
+let arCurrentDetectedFish = null;
+let arLastQrBounds = null;
+let arLastQrSeenAt = 0;
+let arNativeDetector = null;
+let arScanFrameCounter = 0;
+let arDetectBusy = false;
+let arIsManualPreview = false;
+let arHudHovered = false;
+let arTrackCur = { x: 0, y: 0, scale: 1, roll: 0, rx: 0, ry: 0, ready: false };
+let arTrackTarget = { x: 0, y: 0, scale: 1, roll: 0, rx: 0, ry: 0 };
+
+if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
+  try {
+    arNativeDetector = new window.BarcodeDetector({ formats: ['qr_code'] });
+  } catch (e) {
+    arNativeDetector = null;
+  }
+}
+
+function sanitizeAsciiForQr(str) {
+  return String(str || '')
+    .replace(/[–—]/g, '-')
+    .replace(/×/g, 'x')
+    .replace(/°/g, ' C')
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function getFishArDetails(fish) {
+  const f = fish || getActiveFish();
+  const dailyFeed = f.dailyFeed || f.feedDesc || '2x sehari (porsi standar harian)';
+  const info = f.desc || 'Ikan hias akuarium yang membutuhkan kualitas air bersih dan suhu stabil.';
+  const forbidden = f.forbiddenFood || 'Roti tawar, nasi, makanan berminyak/berbumbu, pakan basi/berjamur, serta pelet terlalu besar.';
+  return {
+    id: f.id || 'custom',
+    name: f.name || 'Ikan Hias',
+    latinName: f.latinName || 'Spesies Akuarium / Kolam',
+    image: getFishThumbnailSrc(f),
+    tempMin: f.tempMin || 24,
+    tempMax: f.tempMax || 28,
+    turbidityMax: f.turbidityMax || 30,
+    dailyFeed,
+    info,
+    forbidden
+  };
+}
+
+/**
+ * Menyusun isi QR Code yang sangat ringkas agar kotak QR besar & langsung terbaca
+ * dalam < 0.1 detik bahkan lewat webcam laptop / layar HP yang memantul.
+ */
+function buildFishQrPayload(fish) {
+  const d = getFishArDetails(fish);
+  const builtInIds = ['koki', 'guppy', 'ikan-mas'];
+  if (builtInIds.includes(d.id)) {
+    // Versi 2 QR (25x25 kotak besar) -> instan terbaca dari jarak jauh maupun webcam standar
+    return `AMBAJAYA_AR:${d.id}`;
+  }
+  // Untuk ikan kustom tambahan, tetap sertakan info ringkas lintas perangkat (< 120 karakter)
+  const clip = (txt, maxLen) => {
+    const clean = sanitizeAsciiForQr(txt).replace(/\|/g, '/');
+    return clean.length > maxLen ? clean.slice(0, maxLen - 2).trim() + '..' : clean;
+  };
+  return `AMBAJAYA_AR:${sanitizeAsciiForQr(d.id)}|${clip(d.name, 22)}|${clip(d.dailyFeed, 34)}|${clip(d.forbidden, 42)}`;
+}
+
+/**
+ * Mem-parse payload QR Code hasil scan kamera AR atau foto
+ * Mendukung format ringkas terbaru (AMBAJAYA_AR:koki), kustom pipe, maupun format panjang lama.
+ */
+function parseFishQrPayload(rawText) {
+  if (!rawText || typeof rawText !== 'string') return null;
+  const text = rawText.trim();
+
+  // 1. Format cepat terbaru: AMBAJAYA_AR:koki atau AMBAJAYA_AR:id|name|feed|forbidden
+  if (text.startsWith('AMBAJAYA_AR:')) {
+    const body = text.slice('AMBAJAYA_AR:'.length).trim();
+    const parts = body.split('|');
+    const id = (parts[0] || '').trim();
+    if (id && Array.isArray(appState.fishTypes)) {
+      const matched = appState.fishTypes.find(f => f.id === id);
+      if (matched) return getFishArDetails(matched);
+    }
+    return {
+      id: id || '',
+      name: (parts[1] || id || 'Ikan Terdeteksi').trim(),
+      latinName: 'Profil Ikan dari QR Code',
+      image: 'Logo/ambajaya_logo.png',
+      tempMin: 24,
+      tempMax: 28,
+      turbidityMax: 30,
+      dailyFeed: (parts[2] || '2x sehari sesuai takaran standar').trim(),
+      info: `Profil ikan ${(parts[1] || '').trim()} hasil pemindaian QR Code AR Ambajaya Fish.`,
+      forbidden: (parts[3] || 'Roti, nasi, makanan berminyak/berbumbu, dan pakan basi.').trim()
+    };
+  }
+
+  // 2. Kompatibilitas format multi-baris lama: AMBAJAYA_AR|id:koki\n...
+  if (text.startsWith('AMBAJAYA_AR')) {
+    const lines = text.split(/\r?\n/);
+    const idMatch = lines[0].match(/id:([^\s|]+)/i);
+    const id = idMatch ? idMatch[1].trim() : '';
+
+    if (id && Array.isArray(appState.fishTypes)) {
+      const matched = appState.fishTypes.find(f => f.id === id);
+      if (matched) {
+        return getFishArDetails(matched);
+      }
+    }
+
+    const extractLine = (prefix) => {
+      const line = lines.find(l => l.toLowerCase().startsWith(prefix.toLowerCase()));
+      return line ? line.slice(prefix.length).trim() : '';
+    };
+
+    const parsedName = extractLine('Tipe Ikan:') || 'Ikan Terdeteksi';
+    return {
+      id: id || '',
+      name: parsedName,
+      latinName: 'Profil dari QR Code',
+      image: 'Logo/ambajaya_logo.png',
+      tempMin: 24,
+      tempMax: 28,
+      turbidityMax: 30,
+      dailyFeed: extractLine('Pakan/Hari:') || '2x sehari sesuai takaran',
+      info: extractLine('Info Ikan:') || 'Informasi ikan hasil pemindaian QR Code.',
+      forbidden: extractLine('Pantangan:') || 'Roti, nasi, makanan berminyak/berbumbu, dan pakan basi.'
+    };
+  }
+
+  // Fallback jika QR berisi JSON atau nama ikan yang ada di daftar
+  try {
+    const parsedJson = JSON.parse(text);
+    if (parsedJson && (parsedJson.name || parsedJson.n)) {
+      const matched = parsedJson.id ? appState.fishTypes.find(f => f.id === parsedJson.id) : null;
+      if (matched) return getFishArDetails(matched);
+      return {
+        id: parsedJson.id || '',
+        name: parsedJson.name || parsedJson.n,
+        latinName: parsedJson.latinName || 'Profil QR Code',
+        image: 'Logo/ambajaya_logo.png',
+        tempMin: parsedJson.tempMin || 24,
+        tempMax: parsedJson.tempMax || 28,
+        turbidityMax: parsedJson.turbidityMax || 30,
+        dailyFeed: parsedJson.dailyFeed || parsedJson.f || '2x sehari',
+        info: parsedJson.info || parsedJson.i || text,
+        forbidden: parsedJson.forbidden || parsedJson.no || 'Makanan berminyak/berbumbu & pakan basi.'
+      };
+    }
+  } catch (e) { }
+
+  // Cek kecocokan nama ikan sederhana di dalam QR umum
+  const lower = text.toLowerCase();
+  const byName = appState.fishTypes.find(f => lower.includes(f.name.toLowerCase()) || lower.includes(f.id.toLowerCase()));
+  if (byName) return getFishArDetails(byName);
+
+  return null;
+}
+
+/**
+ * Menggambar QR Code tajam pada canvas dengan quiet-zone putih agar mudah di-scan kamera HP
+ */
+function drawQrToCanvas(canvas, payload, size = 210) {
+  if (!canvas || typeof qrcode !== 'function') return false;
+  try {
+    const qr = qrcode(0, 'M');
+    qr.addData(payload);
+    qr.make();
+
+    const moduleCount = qr.getModuleCount();
+    const quietZone = 14;
+    const drawArea = size - quietZone * 2;
+    const cellSize = drawArea / moduleCount;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = size * dpr;
+    canvas.height = size * dpr;
+    canvas.style.width = `${size}px`;
+    canvas.style.height = `${size}px`;
+
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+
+    // Latar belakang putih bersih (wajib untuk kontras scanner kamera)
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+
+    ctx.fillStyle = '#0f172a';
+    for (let row = 0; row < moduleCount; row++) {
+      for (let col = 0; col < moduleCount; col++) {
+        if (qr.isDark(row, col)) {
+          const x = quietZone + col * cellSize;
+          const y = quietZone + row * cellSize;
+          ctx.fillRect(Math.floor(x), Math.floor(y), Math.ceil(cellSize), Math.ceil(cellSize));
+        }
+      }
+    }
+    return true;
+  } catch (err) {
+    console.warn('Gagal membuat QR Code:', err);
+    return false;
+  }
+}
+
+/**
+ * Mengekspor kartu QR Code resolusi tinggi siap cetak (PNG)
+ */
+function downloadFishQrCardPng(fish) {
+  if (typeof qrcode !== 'function') {
+    alert('Library QR Code belum termuat. Pastikan koneksi internet aktif lalu muat ulang halaman.');
+    return;
+  }
+  const d = getFishArDetails(fish);
+  const payload = buildFishQrPayload(fish);
+
+  const W = 640;
+  const H = 860;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  // Latar kartu putih bersih
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+
+  // Header strip Calm Teal
+  ctx.fillStyle = '#187a7c';
+  ctx.fillRect(0, 0, W, 108);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 28px "Plus Jakarta Sans", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('AMBAJAYA FISH • AR QR CARD', W / 2, 48);
+
+  ctx.fillStyle = '#d7efef';
+  ctx.font = '500 18px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText('Arahkan Kamera AR Website untuk Info Lengkap Ikan', W / 2, 82);
+
+  // Nama Tipe Ikan
+  ctx.fillStyle = '#111827';
+  ctx.font = 'bold 34px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(d.name, W / 2, 162);
+
+  ctx.fillStyle = '#5a6870';
+  ctx.font = 'italic 18px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(`${d.latinName}  •  Suhu Ideal ${d.tempMin}-${d.tempMax}°C`, W / 2, 192);
+
+  // Kotak QR Code besar di tengah
+  const qrSize = 420;
+  const qrX = (W - qrSize) / 2;
+  const qrY = 216;
+  ctx.strokeStyle = '#d3dfdd';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(qrX - 10, qrY - 10, qrSize + 20, qrSize + 20);
+
+  const qrTemp = document.createElement('canvas');
+  drawQrToCanvas(qrTemp, payload, qrSize);
+  ctx.drawImage(qrTemp, qrX, qrY, qrSize, qrSize);
+
+  // Ringkasan informasi di bawah QR
+  ctx.textAlign = 'left';
+  const wrapText = (text, x, y, maxWidth, lineHeight, maxLines) => {
+    const words = String(text || '').split(' ');
+    let line = '';
+    let drawnLines = 0;
+    for (let i = 0; i < words.length; i++) {
+      const testLine = line + (line ? ' ' : '') + words[i];
+      if (ctx.measureText(testLine).width > maxWidth && line) {
+        drawnLines++;
+        if (drawnLines >= maxLines) {
+          ctx.fillText(line + '...', x, y);
+          return y + lineHeight;
+        }
+        ctx.fillText(line, x, y);
+        line = words[i];
+        y += lineHeight;
+      } else {
+        line = testLine;
+      }
+    }
+    if (line) ctx.fillText(line, x, y);
+    return y + lineHeight;
+  };
+
+  let curY = 678;
+  ctx.fillStyle = '#187a7c';
+  ctx.font = 'bold 16px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText('PAKAN / HARI:', 44, curY);
+  ctx.fillStyle = '#1f2937';
+  ctx.font = '500 16px "Plus Jakarta Sans", sans-serif';
+  curY = wrapText(d.dailyFeed, 178, curY, W - 222, 22, 2) + 8;
+
+  ctx.fillStyle = '#cc2e2e';
+  ctx.font = 'bold 16px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText('PANTANGAN:', 44, curY);
+  ctx.fillStyle = '#374151';
+  ctx.font = '500 15px "Plus Jakarta Sans", sans-serif';
+  wrapText(d.forbidden, 178, curY, W - 222, 21, 3);
+
+  // Download file PNG
+  const link = document.createElement('a');
+  const safeName = d.name.replace(/[^a-zA-Z0-9]+/g, '_');
+  link.download = `QR_AR_${safeName}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+}
+
+/**
+ * Membuka jendela cetak rapi berisi semua QR Code tipe ikan
+ */
+function printAllFishQrCards() {
+  if (typeof qrcode !== 'function') {
+    alert('Library QR Code belum siap. Pastikan koneksi internet aktif.');
+    return;
+  }
+  const cardsHtml = appState.fishTypes.map(fish => {
+    const d = getFishArDetails(fish);
+    const tmpCanvas = document.createElement('canvas');
+    drawQrToCanvas(tmpCanvas, buildFishQrPayload(fish), 240);
+    const dataUrl = tmpCanvas.toDataURL('image/png');
+    return `
+      <div class="print-card">
+        <div class="print-head">AMBAJAYA FISH • AR QR</div>
+        <h3>${escapeHtmlAttr(d.name)}</h3>
+        <div class="print-sub">${escapeHtmlAttr(d.latinName)} • Ideal ${d.tempMin}-${d.tempMax}°C</div>
+        <img src="${dataUrl}" alt="QR ${escapeHtmlAttr(d.name)}" class="print-qr">
+        <div class="print-info">
+          <p><strong>Pakan/Hari:</strong> ${escapeHtmlAttr(d.dailyFeed)}</p>
+          <p><strong>Info:</strong> ${escapeHtmlAttr(d.info)}</p>
+          <p class="danger"><strong>Pantangan:</strong> ${escapeHtmlAttr(d.forbidden)}</p>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  const printWin = window.open('', '_blank', 'width=960,height=720');
+  if (!printWin) {
+    alert('Popup cetak diblokir browser. Izinkan popup atau gunakan tombol Download PNG pada tiap kartu QR.');
+    return;
+  }
+  printWin.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>Cetak QR Code AR - Ambajaya Fish</title>
+    <style>
+      body { font-family: system-ui, -apple-system, sans-serif; padding: 20px; background: #fff; color: #111827; }
+      .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+      .print-card { border: 1.5px solid #cbd5e1; border-radius: 14px; padding: 14px; text-align: center; break-inside: avoid; }
+      .print-head { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #187a7c; margin-bottom: 4px; }
+      h3 { margin: 0 0 2px; font-size: 18px; }
+      .print-sub { font-size: 12px; color: #64748b; margin-bottom: 10px; }
+      .print-qr { width: 190px; height: 190px; border: 1px solid #e2e8f0; border-radius: 8px; }
+      .print-info { text-align: left; font-size: 11.5px; line-height: 1.45; margin-top: 10px; }
+      .print-info p { margin: 4px 0; }
+      .print-info p.danger { color: #b91c1c; }
+      @media print { body { padding: 0; } }
+    </style></head><body>
+    <div class="grid">${cardsHtml}</div>
+    <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 250); };<\/script>
+    </body></html>`);
+  printWin.document.close();
+}
+
+/**
+ * Merender galeri kartu QR Code siap-scan untuk semua tipe ikan (bawaan & kustom)
+ */
+function renderArQrGallery() {
+  const grid = document.getElementById('arQrCardsGrid');
+  if (!grid) return;
+
+  grid.innerHTML = '';
+  const hasQrLib = (typeof qrcode === 'function');
+
+  appState.fishTypes.forEach(fish => {
+    const d = getFishArDetails(fish);
+    const payload = buildFishQrPayload(fish);
+
+    const card = document.createElement('div');
+    card.className = 'ar-qr-card';
+    card.innerHTML = `
+      <div class="ar-qr-card-head">
+        ${renderFishThumbHtml(fish, 'ar-qr-fish-thumb')}
+        <div class="ar-qr-head-text">
+          <h4>${escapeHtmlAttr(d.name)}</h4>
+          <span>${escapeHtmlAttr(d.latinName)} &bull; ${d.tempMin}–${d.tempMax}°C</span>
+        </div>
+      </div>
+
+      <div class="ar-qr-canvas-box">
+        ${hasQrLib
+        ? '<canvas class="ar-qr-canvas"></canvas>'
+        : '<div class="ar-qr-offline-msg">Hubungkan internet untuk memuat generator QR Code.</div>'
+      }
+      </div>
+
+      <div class="ar-qr-meta-list">
+        <div class="ar-qr-meta-item">
+          <strong>Pakan / Hari:</strong>
+          <span>${escapeHtmlAttr(d.dailyFeed)}</span>
+        </div>
+        <div class="ar-qr-meta-item">
+          <strong>Info Ikan:</strong>
+          <span>${escapeHtmlAttr(d.info)}</span>
+        </div>
+        <div class="ar-qr-meta-item ar-qr-meta-danger">
+          <strong>Tidak Boleh Dimakan:</strong>
+          <span>${escapeHtmlAttr(d.forbidden)}</span>
+        </div>
+      </div>
+
+      <div class="ar-qr-card-actions">
+        <button type="button" class="btn btn-primary btn-sm btn-ar-download-qr">Download PNG</button>
+      </div>
+    `;
+
+    const qrCanvas = card.querySelector('.ar-qr-canvas');
+    if (qrCanvas && hasQrLib) {
+      drawQrToCanvas(qrCanvas, payload, 196);
+    }
+
+    const dlBtn = card.querySelector('.btn-ar-download-qr');
+    if (dlBtn) {
+      dlBtn.addEventListener('click', () => downloadFishQrCardPng(fish));
+    }
+
+    grid.appendChild(card);
+  });
+}
+
+function setArCameraStatus(state, text) {
+  const dot = document.getElementById('arCameraDot');
+  const txt = document.getElementById('arCameraStatusText');
+  if (dot) dot.className = `status-dot ${state}`;
+  if (txt) txt.textContent = text;
+}
+
+function showArHudCard(details, isManualPreview = false) {
+  if (!details) return;
+  arCurrentDetectedFish = details;
+  arIsManualPreview = !!isManualPreview;
+
+  const stage = document.getElementById('ar3dStage');
+  const hud = document.getElementById('arHudCard');
+  const reticle = document.getElementById('arReticle');
+  const placeholder = document.getElementById('arPlaceholder');
+  const thumb = document.getElementById('arHudFishThumb');
+  const thumbWrap = document.getElementById('arHudThumbWrap');
+  const nameEl = document.getElementById('arHudFishName');
+  const latinEl = document.getElementById('arHudFishLatin');
+  const tempChip = document.getElementById('arHudTempChip');
+  const turbChip = document.getElementById('arHudTurbChip');
+  const feedEl = document.getElementById('arHudDailyFeed');
+  const infoEl = document.getElementById('arHudFishInfo');
+  const forbidEl = document.getElementById('arHudForbidden');
+  const activateBtn = document.getElementById('btnArActivateFish');
+
+  if (thumb) {
+    const isFallback = details.image === 'Logo/ambajaya_logo.png';
+    thumb.src = details.image;
+    thumb.alt = details.name;
+    thumb.onerror = function () {
+      this.onerror = null;
+      this.src = 'Logo/ambajaya_logo.png';
+      if (thumbWrap) thumbWrap.classList.add('is-fallback');
+    };
+    if (thumbWrap) thumbWrap.classList.toggle('is-fallback', isFallback);
+  }
+  if (nameEl) nameEl.textContent = details.name;
+  if (latinEl) latinEl.textContent = details.latinName || 'Profil Ikan Kolam';
+  if (tempChip) tempChip.textContent = `Suhu Ideal: ${details.tempMin}–${details.tempMax} °C`;
+  if (turbChip) turbChip.textContent = `Keruh Maks: < ${details.turbidityMax}%`;
+  if (feedEl) feedEl.textContent = details.dailyFeed;
+  if (infoEl) infoEl.textContent = details.info;
+  if (forbidEl) forbidEl.textContent = details.forbidden;
+
+  if (activateBtn) {
+    const existsInState = appState.fishTypes.some(f => f.id === details.id);
+    if (existsInState) {
+      const isAlreadyActive = appState.selectedFishId === details.id;
+      activateBtn.style.display = '';
+      activateBtn.disabled = isAlreadyActive;
+      activateBtn.textContent = isAlreadyActive ? 'Sudah Aktif di Sistem' : 'Aktifkan Ikan Ini';
+    } else {
+      activateBtn.style.display = 'none';
+    }
+  }
+
+  if (placeholder) placeholder.style.display = 'none';
+  if (reticle) reticle.style.display = 'none';
+  if (stage) stage.style.display = 'block';
+
+  if (hud && stage) {
+    hud.classList.toggle('ar-tracking-active', !isManualPreview);
+    const rect = stage.getBoundingClientRect();
+    const cx = rect.width > 0 ? rect.width / 2 : 320;
+    const cy = rect.height > 0 ? rect.height / 2 : 220;
+    if (isManualPreview || !arTrackCur.ready) {
+      arTrackCur = { x: cx, y: cy, scale: 1, roll: 0, rx: 0, ry: 0, ready: true };
+      arTrackTarget = { x: cx, y: cy, scale: 1, roll: 0, rx: 0, ry: 0 };
+      applyArHudTransform(hud, arTrackCur);
+    }
+  }
+  setArCameraStatus('online', isManualPreview ? `Hologram AR 3D: ${details.name}` : `AR 3D Mengikuti QR: ${details.name}`);
+}
+
+function hideArHudCard() {
+  arCurrentDetectedFish = null;
+  arLastQrBounds = null;
+  arIsManualPreview = false;
+  arTrackCur.ready = false;
+  const stage = document.getElementById('ar3dStage');
+  const hud = document.getElementById('arHudCard');
+  const placeholder = document.getElementById('arPlaceholder');
+  const reticle = document.getElementById('arReticle');
+  if (hud) hud.classList.remove('ar-tracking-active');
+  if (stage) stage.style.display = 'none';
+  if (arIsRunning) {
+    if (reticle) reticle.style.display = 'flex';
+    setArCameraStatus('online', 'Kamera AR Aktif — Arahkan ke QR Ikan');
+  } else {
+    if (placeholder) placeholder.style.display = 'flex';
+    setArCameraStatus('checking', 'Kamera siap diaktifkan');
+  }
+}
+
+function applyArHudTransform(hud, state) {
+  if (!hud || !state) return;
+  hud.style.setProperty('--ar-tx', `${state.x.toFixed(1)}px`);
+  hud.style.setProperty('--ar-ty', `${state.y.toFixed(1)}px`);
+  hud.style.setProperty('--ar-scale', state.scale.toFixed(3));
+  hud.style.setProperty('--ar-roll', `${state.roll.toFixed(2)}deg`);
+  hud.style.setProperty('--ar-rx', `${state.rx.toFixed(2)}deg`);
+  hud.style.setProperty('--ar-ry', `${state.ry.toFixed(2)}deg`);
+}
+
+function mapVideoPointToBox(video, boxRect, pt) {
+  const videoRatio = video.videoWidth / video.videoHeight;
+  const boxRatio = boxRect.width / boxRect.height;
+  let scale, offsetX, offsetY;
+  if (videoRatio > boxRatio) {
+    scale = boxRect.height / video.videoHeight;
+    offsetX = (boxRect.width - video.videoWidth * scale) / 2;
+    offsetY = 0;
+  } else {
+    scale = boxRect.width / video.videoWidth;
+    offsetX = 0;
+    offsetY = (boxRect.height - video.videoHeight * scale) / 2;
+  }
+  return { x: pt.x * scale + offsetX, y: pt.y * scale + offsetY, scale };
+}
+
+/**
+ * Menghitung posisi X, Y, skala kedalaman, rotasi & kemiringan 3D hologram
+ * tepat mengikuti pergerakan QR Code ke kiri, kanan, atas, bawah, dekat & jauh!
+ */
+function updateAr3dTargetFromLocation(video, location) {
+  const stage = document.getElementById('ar3dStage');
+  const hud = document.getElementById('arHudCard');
+  if (!stage || !hud || !location || !video || !video.videoWidth || !video.videoHeight) return;
+
+  const rect = stage.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+
+  const tl = mapVideoPointToBox(video, rect, location.topLeftCorner);
+  const tr = mapVideoPointToBox(video, rect, location.topRightCorner);
+  const br = mapVideoPointToBox(video, rect, location.bottomRightCorner);
+  const bl = mapVideoPointToBox(video, rect, location.bottomLeftCorner);
+
+  // Pusat QR di layar (pixel viewport)
+  const qrCx = (tl.x + tr.x + br.x + bl.x) / 4;
+  const qrCy = (tl.y + tr.y + br.y + bl.y) / 4;
+
+  // Lebar QR -> skala kedalaman 3D (dekat = membesar, jauh = mengecil)
+  const topWidth = Math.hypot(tr.x - tl.x, tr.y - tl.y);
+  const bottomWidth = Math.hypot(br.x - bl.x, br.y - bl.y);
+  const leftHeight = Math.hypot(bl.x - tl.x, bl.y - tl.y);
+  const rightHeight = Math.hypot(br.x - tr.x, br.y - tr.y);
+  const qrSizePx = Math.max(40, (topWidth + bottomWidth + leftHeight + rightHeight) / 4);
+
+  const isMobile = rect.width <= 540;
+  const baseRefSize = isMobile ? 125 : 165;
+  const targetScale = Math.max(isMobile ? 0.68 : 0.62, Math.min(1.06, qrSizePx / baseRefSize));
+
+  // Sudut miring QR (roll) & perspektif 3D yaw/pitch
+  const angleRad = Math.atan2(tr.y - tl.y, tr.x - tl.x);
+  const rawRoll = (angleRad * 180) / Math.PI;
+  const targetRoll = Math.max(-16, Math.min(16, rawRoll * 0.65));
+
+  const skewY = ((leftHeight - rightHeight) / Math.max(1, qrSizePx)) * 45;
+  const skewX = ((bottomWidth - topWidth) / Math.max(1, qrSizePx)) * 38;
+  const posYaw = (((qrCx / rect.width) - 0.5) * 16);
+  const posPitch = (-((qrCy / rect.height) - 0.5) * 12);
+
+  const targetRy = Math.max(-18, Math.min(18, skewY + posYaw));
+  const targetRx = Math.max(-14, Math.min(14, skewX + posPitch));
+
+  // Clamp halus agar kartu 3D bergerak penuh kiri-kanan-atas-bawah tanpa terpotong keluar bingkai
+  const cardW = (hud.offsetWidth || (isMobile ? 280 : 440)) * targetScale;
+  const cardH = (hud.offsetHeight || (isMobile ? 310 : 250)) * targetScale;
+  const margin = 10;
+  const minX = Math.min(rect.width / 2, cardW / 2 + margin);
+  const maxX = Math.max(rect.width / 2, rect.width - cardW / 2 - margin);
+  const minY = Math.min(rect.height / 2, cardH / 2 + margin);
+  const maxY = Math.max(rect.height / 2, rect.height - cardH / 2 - margin);
+
+  const clampedX = Math.max(minX, Math.min(maxX, qrCx));
+  const clampedY = Math.max(minY, Math.min(maxY, qrCy));
+
+  arTrackTarget = {
+    x: clampedX,
+    y: clampedY,
+    scale: targetScale,
+    roll: targetRoll,
+    rx: targetRx,
+    ry: targetRy
+  };
+
+  if (!arTrackCur.ready) {
+    arTrackCur = { ...arTrackTarget, ready: true };
+  }
+}
+
+function stepAr3dSmoothTracking() {
+  if (!arCurrentDetectedFish || arIsManualPreview) return;
+  const hud = document.getElementById('arHudCard');
+  if (!hud || !arTrackCur.ready) return;
+
+  const ease = 0.28;
+  arTrackCur.x += (arTrackTarget.x - arTrackCur.x) * ease;
+  arTrackCur.y += (arTrackTarget.y - arTrackCur.y) * ease;
+  arTrackCur.scale += (arTrackTarget.scale - arTrackCur.scale) * ease;
+  arTrackCur.roll += (arTrackTarget.roll - arTrackCur.roll) * ease;
+  arTrackCur.rx += (arTrackTarget.rx - arTrackCur.rx) * ease;
+  arTrackCur.ry += (arTrackTarget.ry - arTrackCur.ry) * ease;
+
+  applyArHudTransform(hud, arTrackCur);
+}
+
+/**
+ * Menggambar bingkai pelacakan AR 4 sudut tepat mengikuti posisi QR Code di kamera
+ */
+function drawArTrackingOverlay(video, overlayCanvas, location, labelText) {
+  if (!overlayCanvas || !video) return;
+  const rect = overlayCanvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const targetW = Math.round(rect.width * dpr);
+  const targetH = Math.round(rect.height * dpr);
+  if (overlayCanvas.width !== targetW || overlayCanvas.height !== targetH) {
+    overlayCanvas.width = targetW;
+    overlayCanvas.height = targetH;
+  }
+
+  const ctx = overlayCanvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, rect.width, rect.height);
+
+  if (!location || !video.videoWidth || !video.videoHeight) return;
+
+  // Hitung pemetaan koordinat video -> viewport dengan object-fit: cover
+  const videoRatio = video.videoWidth / video.videoHeight;
+  const boxRatio = rect.width / rect.height;
+  let scale, offsetX, offsetY;
+  if (videoRatio > boxRatio) {
+    scale = rect.height / video.videoHeight;
+    offsetX = (rect.width - video.videoWidth * scale) / 2;
+    offsetY = 0;
+  } else {
+    scale = rect.width / video.videoWidth;
+    offsetX = 0;
+    offsetY = (rect.height - video.videoHeight * scale) / 2;
+  }
+
+  const mapPt = (pt) => ({ x: pt.x * scale + offsetX, y: pt.y * scale + offsetY });
+  const tl = mapPt(location.topLeftCorner);
+  const tr = mapPt(location.topRightCorner);
+  const br = mapPt(location.bottomRightCorner);
+  const bl = mapPt(location.bottomLeftCorner);
+
+  // Poligon AR transparan berkilau halus
+  ctx.beginPath();
+  ctx.moveTo(tl.x, tl.y);
+  ctx.lineTo(tr.x, tr.y);
+  ctx.lineTo(br.x, br.y);
+  ctx.lineTo(bl.x, bl.y);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(42, 180, 184, 0.16)';
+  ctx.fill();
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = '#5eead4';
+  ctx.stroke();
+
+  // Titik sudut AR
+  [tl, tr, br, bl].forEach(p => {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#5eead4';
+    ctx.fill();
+  });
+
+  // Label jangkar AR di atas QR
+  if (labelText) {
+    const cx = (tl.x + tr.x) / 2;
+    const cy = Math.max(26, Math.min(tl.y, tr.y) - 14);
+    ctx.font = 'bold 12px "Plus Jakarta Sans", sans-serif';
+    const textW = ctx.measureText(labelText).width;
+    const padX = 10;
+    const pillW = textW + padX * 2;
+    const pillH = 24;
+    ctx.fillStyle = 'rgba(13, 25, 29, 0.86)';
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(cx - pillW / 2, cy - pillH / 2, pillW, pillH, 999) : ctx.rect(cx - pillW / 2, cy - pillH / 2, pillW, pillH);
+    ctx.fill();
+    ctx.strokeStyle = '#5eead4';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = '#f0fdfa';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(labelText, cx, cy + 0.5);
+  }
+}
+
+function handleDetectedQrResult(rawData, location, video, overlayCanvas, ts) {
+  arLastQrBounds = location;
+  arLastQrSeenAt = ts;
+
+  const parsedFish = parseFishQrPayload(rawData);
+  if (parsedFish) {
+    drawArTrackingOverlay(video, overlayCanvas, location, `${parsedFish.name} • AR 3D`);
+    if (!arCurrentDetectedFish || arCurrentDetectedFish.name !== parsedFish.name || arIsManualPreview) {
+      showArHudCard(parsedFish, false);
+    }
+    updateAr3dTargetFromLocation(video, location);
+  } else {
+    drawArTrackingOverlay(video, overlayCanvas, location, 'QR Tidak Dikenal');
+  }
+}
+
+async function detectQrFromVideoFrame(video) {
+  // 1. Prioritaskan native BarcodeDetector (GPU-accelerated di Chrome/Edge/Android) — jauh lebih sensitif pada layar HP & blur
+  if (arNativeDetector) {
+    try {
+      const results = await arNativeDetector.detect(video);
+      if (results && results.length > 0) {
+        const hit = results[0];
+        const pts = hit.cornerPoints || [];
+        const bb = hit.boundingBox || { x: 0, y: 0, width: 100, height: 100 };
+        const loc = (pts.length >= 4) ? {
+          topLeftCorner: pts[0],
+          topRightCorner: pts[1],
+          bottomRightCorner: pts[2],
+          bottomLeftCorner: pts[3]
+        } : {
+          topLeftCorner: { x: bb.x, y: bb.y },
+          topRightCorner: { x: bb.x + bb.width, y: bb.y },
+          bottomRightCorner: { x: bb.x + bb.width, y: bb.y + bb.height },
+          bottomLeftCorner: { x: bb.x, y: bb.y + bb.height }
+        };
+        if (hit.rawValue) {
+          return { data: hit.rawValue, location: loc };
+        }
+      }
+    } catch (e) {
+      // Fallback ke jsQR bila BarcodeDetector error di frame tertentu
+    }
+  }
+
+  // 2. Fallback / Pendamping: jsQR Resolusi Tinggi (960px) + Center-Crop Zoom (area reticle)
+  if (typeof jsQR !== 'function') return null;
+
+  if (!arDecodeCanvas) {
+    arDecodeCanvas = document.createElement('canvas');
+    arDecodeCtx = arDecodeCanvas.getContext('2d', { willReadFrequently: true });
+  }
+
+  arScanFrameCounter++;
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+
+  // Saat sedang melacak QR aktif, selalu scan full-frame agar QR tetap terlacak di pojok kiri/kanan/atas/bawah!
+  const useCenterCrop = (!arCurrentDetectedFish && (arScanFrameCounter % 2 === 1));
+  if (useCenterCrop) {
+    const cropW = Math.round(vw * 0.62);
+    const cropH = Math.round(vh * 0.72);
+    const sx = Math.round((vw - cropW) / 2);
+    const sy = Math.round((vh - cropH) / 2);
+    const dw = Math.min(720, cropW);
+    const dh = Math.round(dw * (cropH / cropW));
+    if (arDecodeCanvas.width !== dw || arDecodeCanvas.height !== dh) {
+      arDecodeCanvas.width = dw;
+      arDecodeCanvas.height = dh;
+    }
+    arDecodeCtx.drawImage(video, sx, sy, cropW, cropH, 0, 0, dw, dh);
+    const imgData = arDecodeCtx.getImageData(0, 0, dw, dh);
+    const code = jsQR(imgData.data, dw, dh, { inversionAttempts: 'attemptBoth' });
+    if (code && code.data) {
+      const scaleX = cropW / dw;
+      const scaleY = cropH / dh;
+      return {
+        data: code.data,
+        location: {
+          topLeftCorner: { x: sx + code.location.topLeftCorner.x * scaleX, y: sy + code.location.topLeftCorner.y * scaleY },
+          topRightCorner: { x: sx + code.location.topRightCorner.x * scaleX, y: sy + code.location.topRightCorner.y * scaleY },
+          bottomRightCorner: { x: sx + code.location.bottomRightCorner.x * scaleX, y: sy + code.location.bottomRightCorner.y * scaleY },
+          bottomLeftCorner: { x: sx + code.location.bottomLeftCorner.x * scaleX, y: sy + code.location.bottomLeftCorner.y * scaleY }
+        }
+      };
+    }
+  } else {
+    const maxDim = 960;
+    const ratio = Math.min(1, maxDim / Math.max(vw, vh));
+    const dw = Math.round(vw * ratio);
+    const dh = Math.round(vh * ratio);
+    if (arDecodeCanvas.width !== dw || arDecodeCanvas.height !== dh) {
+      arDecodeCanvas.width = dw;
+      arDecodeCanvas.height = dh;
+    }
+    arDecodeCtx.drawImage(video, 0, 0, dw, dh);
+    const imgData = arDecodeCtx.getImageData(0, 0, dw, dh);
+    const code = jsQR(imgData.data, dw, dh, { inversionAttempts: 'attemptBoth' });
+    if (code && code.data) {
+      const invRatio = 1 / ratio;
+      return {
+        data: code.data,
+        location: {
+          topLeftCorner: { x: code.location.topLeftCorner.x * invRatio, y: code.location.topLeftCorner.y * invRatio },
+          topRightCorner: { x: code.location.topRightCorner.x * invRatio, y: code.location.topRightCorner.y * invRatio },
+          bottomRightCorner: { x: code.location.bottomRightCorner.x * invRatio, y: code.location.bottomRightCorner.y * invRatio },
+          bottomLeftCorner: { x: code.location.bottomLeftCorner.x * invRatio, y: code.location.bottomLeftCorner.y * invRatio }
+        }
+      };
+    }
+  }
+  return null;
+}
+
+function arScanLoop(ts) {
+  if (!arIsRunning) return;
+  arAnimFrameId = requestAnimationFrame(arScanLoop);
+
+  // Interpolasi 60FPS agar pergerakan kartu AR 3D mengikuti QR super mulus
+  stepAr3dSmoothTracking();
+
+  const video = document.getElementById('arVideo');
+  const overlayCanvas = document.getElementById('arOverlayCanvas');
+  if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+
+  const minInterval = arNativeDetector ? 40 : 75;
+  if (arDetectBusy || ts - arLastScanAt < minInterval) return;
+  arLastScanAt = ts;
+  arDetectBusy = true;
+
+  detectQrFromVideoFrame(video)
+    .then((hit) => {
+      if (!arIsRunning) return;
+      if (hit && hit.data) {
+        handleDetectedQrResult(hit.data, hit.location, video, overlayCanvas, ts);
+      } else {
+        const lostMs = ts - arLastQrSeenAt;
+        if (overlayCanvas && lostMs > 450) {
+          const ctx = overlayCanvas.getContext('2d');
+          ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+          arLastQrBounds = null;
+        }
+        // Jika QR dijauhkan dari kamera > 1.8 detik (dan kursor tidak sedang menekan kartu),
+        // sembunyikan otomatis agar siap mendeteksi QR berikutnya secara realtime
+        if (arCurrentDetectedFish && !arIsManualPreview && !arHudHovered && lostMs > 1800) {
+          hideArHudCard();
+        }
+      }
+    })
+    .catch(() => { })
+    .finally(() => {
+      arDetectBusy = false;
+    });
+}
+
+async function startArCamera() {
+  if (arIsRunning) return;
+
+  const video = document.getElementById('arVideo');
+  const placeholder = document.getElementById('arPlaceholder');
+  const placeholderTitle = document.getElementById('arPlaceholderTitle');
+  const placeholderDesc = document.getElementById('arPlaceholderDesc');
+  const reticle = document.getElementById('arReticle');
+  const toggleBtnText = document.getElementById('btnToggleArCameraText');
+  const switchBtn = document.getElementById('btnSwitchArCamera');
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    setArCameraStatus('offline', 'Kamera butuh HTTPS / localhost');
+    if (placeholder) placeholder.style.display = 'flex';
+    if (placeholderTitle) placeholderTitle.textContent = 'Kamera Tidak Tersedia di Mode Ini';
+    if (placeholderDesc) {
+      placeholderDesc.innerHTML = 'Browser membatasi akses kamera langsung jika dibuka lewat <code>file://</code>. Gunakan <strong>localhost / HTTPS</strong>, atau pakai tombol <strong>Scan dari Foto QR</strong> / <strong>Tampilkan AR</strong> pada kartu QR di bawah.';
+    }
+    return;
+  }
+
+  setArCameraStatus('checking', 'Membuka kamera AR...');
+
+  try {
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: arFacingMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+    } catch (e1) {
+      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    }
+
+    arMediaStream = stream;
+    arIsRunning = true;
+
+    if (video) {
+      video.srcObject = stream;
+      await video.play().catch(() => { });
+    }
+    if (placeholder) placeholder.style.display = 'none';
+    if (reticle && !arCurrentDetectedFish) reticle.style.display = 'flex';
+    if (toggleBtnText) toggleBtnText.textContent = 'Matikan Kamera';
+    if (switchBtn) switchBtn.disabled = false;
+
+    setArCameraStatus('online', 'Kamera AR Aktif — Arahkan ke QR Ikan');
+    arAnimFrameId = requestAnimationFrame(arScanLoop);
+  } catch (err) {
+    console.warn('Gagal mengakses kamera AR:', err);
+    arIsRunning = false;
+    setArCameraStatus('offline', 'Izin kamera ditolak / tidak ditemukan');
+    if (placeholder) placeholder.style.display = 'flex';
+    if (placeholderTitle) placeholderTitle.textContent = 'Akses Kamera Belum Diizinkan';
+    if (placeholderDesc) {
+      placeholderDesc.innerHTML = `Izinkan akses kamera pada browser untuk memindai QR secara langsung (${escapeHtmlAttr(err.message || 'Permission denied')}). Anda tetap bisa memakai <strong>Scan dari Foto QR</strong> atau tombol <strong>Tampilkan AR</strong> di bawah.`;
+    }
+  }
+}
+
+function stopArCamera() {
+  arIsRunning = false;
+  if (arAnimFrameId) {
+    cancelAnimationFrame(arAnimFrameId);
+    arAnimFrameId = null;
+  }
+  if (arMediaStream) {
+    arMediaStream.getTracks().forEach(track => track.stop());
+    arMediaStream = null;
+  }
+  const video = document.getElementById('arVideo');
+  if (video) video.srcObject = null;
+
+  const overlayCanvas = document.getElementById('arOverlayCanvas');
+  if (overlayCanvas) {
+    const ctx = overlayCanvas.getContext('2d');
+    ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+  }
+
+  const placeholder = document.getElementById('arPlaceholder');
+  const reticle = document.getElementById('arReticle');
+  const toggleBtnText = document.getElementById('btnToggleArCameraText');
+  const switchBtn = document.getElementById('btnSwitchArCamera');
+
+  if (placeholder && !arCurrentDetectedFish) placeholder.style.display = 'flex';
+  if (reticle) reticle.style.display = 'none';
+  if (toggleBtnText) toggleBtnText.textContent = 'Mulai Kamera AR';
+  if (switchBtn) switchBtn.disabled = true;
+  setArCameraStatus('checking', 'Kamera nonaktif');
+}
+
+async function switchArCamera() {
+  arFacingMode = (arFacingMode === 'environment') ? 'user' : 'environment';
+  if (arIsRunning) {
+    stopArCamera();
+    await startArCamera();
+  }
+}
+
+function handleArImageScan(e) {
+  const file = e.target && e.target.files ? e.target.files[0] : null;
+  if (!file) return;
+  if (typeof jsQR !== 'function') {
+    alert('Library pemindai QR belum termuat. Pastikan koneksi internet aktif.');
+    e.target.value = '';
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const maxDim = 1000;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const code = jsQR(imgData.data, canvas.width, canvas.height, { inversionAttempts: 'attemptBoth' });
+
+      if (code && code.data) {
+        const parsed = parseFishQrPayload(code.data);
+        if (parsed) {
+          showArHudCard(parsed, false);
+          const viewport = document.getElementById('arViewport');
+          if (viewport) viewport.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else {
+          alert(`QR Code terbaca, namun bukan format QR Ikan Ambajaya Fish:\n\n${code.data}`);
+        }
+      } else {
+        alert('QR Code tidak ditemukan di dalam foto tersebut. Pastikan gambar QR jelas dan tidak terpotong.');
+      }
+      e.target.value = '';
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function initArFeature() {
+  renderArQrGallery();
+
+  const btnToggle = document.getElementById('btnToggleArCamera');
+  const btnStartOverlay = document.getElementById('btnStartArOverlay');
+  const btnSwitch = document.getElementById('btnSwitchArCamera');
+  const imgInput = document.getElementById('arImageScanInput');
+  const btnCloseHud = document.getElementById('btnArCloseHud');
+  const btnScanAgain = document.getElementById('btnArScanAgain');
+  const btnActivateFish = document.getElementById('btnArActivateFish');
+  const btnScrollQr = document.getElementById('btnScrollToQrGallery');
+  const btnPrintAll = document.getElementById('btnPrintAllQr');
+
+  if (btnToggle) {
+    btnToggle.addEventListener('click', () => {
+      if (arIsRunning) stopArCamera();
+      else startArCamera();
+    });
+  }
+  if (btnStartOverlay) {
+    btnStartOverlay.addEventListener('click', () => startArCamera());
+  }
+  if (btnSwitch) {
+    btnSwitch.addEventListener('click', switchArCamera);
+  }
+  if (imgInput) {
+    imgInput.addEventListener('change', handleArImageScan);
+  }
+  if (btnCloseHud) {
+    btnCloseHud.addEventListener('click', hideArHudCard);
+  }
+  if (btnScanAgain) {
+    btnScanAgain.addEventListener('click', () => {
+      hideArHudCard();
+      if (!arIsRunning) startArCamera();
+    });
+  }
+  if (btnActivateFish) {
+    btnActivateFish.addEventListener('click', () => {
+      if (arCurrentDetectedFish && arCurrentDetectedFish.id) {
+        selectFishType(arCurrentDetectedFish.id);
+        btnActivateFish.disabled = true;
+        btnActivateFish.textContent = 'Sudah Aktif di Sistem';
+      }
+    });
+  }
+  if (btnScrollQr) {
+    btnScrollQr.addEventListener('click', () => {
+      const target = document.getElementById('arQrGallerySection');
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+  if (btnPrintAll) {
+    btnPrintAll.addEventListener('click', printAllFishQrCards);
+  }
+
+  // Tahan auto-hide saat pengguna sedang mengarahkan kursor ke kartu AR untuk klik tombol
+  const arHudCardEl = document.getElementById('arHudCard');
+  if (arHudCardEl) {
+    arHudCardEl.addEventListener('pointerenter', () => { arHudHovered = true; });
+    arHudCardEl.addEventListener('pointerleave', () => { arHudHovered = false; });
+  }
+
+  // Interaksi putar 3D hologram dengan kursor/sentuhan hanya saat mode Preview Manual
+  const arViewport = document.getElementById('arViewport');
+  if (arViewport) {
+    arViewport.addEventListener('pointermove', (e) => {
+      if (!arCurrentDetectedFish || !arIsManualPreview) return;
+      const hud = document.getElementById('arHudCard');
+      if (!hud) return;
+      const rect = arViewport.getBoundingClientRect();
+      const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+      const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+      hud.style.setProperty('--ar-ry', `${(nx * 10).toFixed(2)}deg`);
+      hud.style.setProperty('--ar-rx', `${(-ny * 8).toFixed(2)}deg`);
+    });
+    arViewport.addEventListener('pointerleave', () => {
+      if (!arIsManualPreview) return;
+      const hud = document.getElementById('arHudCard');
+      if (hud) {
+        hud.style.setProperty('--ar-rx', '0deg');
+        hud.style.setProperty('--ar-ry', '0deg');
+      }
+    });
+  }
+
+  window.addEventListener('beforeunload', () => stopArCamera());
 }

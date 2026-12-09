@@ -7894,3 +7894,944 @@ body.dark-theme .fish-card-showcase .fish-card-thumb-wrap {
     grid-template-columns: 1fr !important;
   }
 }
+
+
+/* ==========================================================================
+   KAMERA AR & GENERATOR QR CODE INFORMASI IKAN (LIGHT & DARK MODE + MOBILE)
+   ========================================================================== */
+
+.ar-stage-card {
+  margin-bottom: 1.25rem;
+}
+
+.ar-stage-header {
+  border-bottom: 1px solid var(--border) !important;
+  padding: 1.15rem 1.35rem !important;
+  flex-wrap: wrap;
+}
+
+.ar-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.36rem 0.78rem;
+  border-radius: 9999px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+/* Viewport Kamera AR */
+.ar-viewport {
+  position: relative;
+  width: 100%;
+  min-height: 430px;
+  aspect-ratio: 16 / 9;
+  max-height: 620px;
+  background: radial-gradient(circle at 50% 35%, #16242a 0%, #0b1114 100%);
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ar-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #0b1114;
+}
+
+.ar-overlay-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* Placeholder sebelum kamera aktif */
+.ar-placeholder {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 1.8rem 1.5rem;
+  max-width: 440px;
+  color: #eef5f6;
+  gap: 0.6rem;
+}
+
+.ar-placeholder-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  background-color: rgba(42, 165, 168, 0.16);
+  border: 1px solid rgba(94, 234, 212, 0.28);
+  color: #5eead4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.25rem;
+}
+
+.ar-placeholder h4 {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: #f4fafa;
+}
+
+.ar-placeholder p {
+  margin: 0 0 0.45rem;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: #b4c6cc;
+}
+
+.ar-placeholder code {
+  background: rgba(255, 255, 255, 0.1);
+  padding: 0.1rem 0.35rem;
+  border-radius: 5px;
+  color: #99f6e4;
+}
+
+/* Bingkai Panduan Pemindaian AR (Reticle) */
+.ar-reticle {
+  position: relative;
+  z-index: 5;
+  width: 215px;
+  height: 215px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.ar-corner {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border-color: #5eead4;
+  border-style: solid;
+  border-width: 0;
+}
+
+.ar-corner.tl { top: 0; left: 0; border-top-width: 3px; border-left-width: 3px; border-top-left-radius: 10px; }
+.ar-corner.tr { top: 0; right: 0; border-top-width: 3px; border-right-width: 3px; border-top-right-radius: 10px; }
+.ar-corner.bl { bottom: 0; left: 0; border-bottom-width: 3px; border-left-width: 3px; border-bottom-left-radius: 10px; }
+.ar-corner.br { bottom: 0; right: 0; border-bottom-width: 3px; border-right-width: 3px; border-bottom-right-radius: 10px; }
+
+.ar-scan-line {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #5eead4, transparent);
+  box-shadow: 0 0 12px rgba(94, 234, 212, 0.75);
+  animation: arScanSweep 2.4s ease-in-out infinite;
+}
+
+@keyframes arScanSweep {
+  0%, 100% { top: 14px; opacity: 0.55; }
+  50% { top: calc(100% - 16px); opacity: 1; }
+}
+
+.ar-reticle-hint {
+  transform: translateY(34px);
+  background: rgba(11, 20, 24, 0.78);
+  color: #e6f7f6;
+  border: 1px solid rgba(94, 234, 212, 0.35);
+  border-radius: 9999px;
+  padding: 0.28rem 0.78rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Kartu Informasi AR Melayang (Glassmorphism di atas Kamera) */
+.ar-hud-card {
+  position: relative;
+  z-index: 8;
+  width: min(92%, 520px);
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.1rem 1.2rem;
+  border-radius: 16px;
+  background: rgba(12, 22, 26, 0.84);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(94, 234, 212, 0.38);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+  color: #f1f7f8;
+  animation: arHudFloatIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes arHudFloatIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ar-hud-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.ar-hud-fish-head {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.ar-hud-thumb-wrap {
+  width: 58px;
+  height: 58px;
+  min-width: 58px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid rgba(94, 234, 212, 0.55);
+  background-color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ar-hud-thumb-wrap.is-fallback {
+  padding: 5px;
+}
+
+.ar-hud-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ar-hud-thumb-wrap.is-fallback .ar-hud-thumb {
+  object-fit: contain;
+}
+
+.ar-hud-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.ar-hud-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: #5eead4;
+  background: rgba(45, 212, 191, 0.16);
+  border: 1px solid rgba(94, 234, 212, 0.35);
+  border-radius: 999px;
+  padding: 0.12rem 0.52rem;
+}
+
+.ar-hud-title-wrap h4 {
+  margin: 0.1rem 0 0;
+  font-size: 1.18rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.ar-hud-latin {
+  font-size: 0.78rem;
+  font-style: italic;
+  color: #9cc4c9;
+}
+
+.ar-hud-close {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #e2e8f0;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ar-hud-close:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.ar-hud-specs-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.ar-hud-chip {
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.24rem 0.62rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #d7f3f2;
+}
+
+.ar-hud-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.ar-hud-block {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  padding: 0.6rem 0.75rem;
+}
+
+.ar-hud-block-danger {
+  background: rgba(220, 38, 38, 0.14);
+  border-color: rgba(248, 113, 113, 0.36);
+}
+
+.ar-hud-label {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #7ee3dc;
+  margin-bottom: 0.2rem;
+}
+
+.ar-hud-block-danger .ar-hud-label {
+  color: #fca5a5;
+}
+
+.ar-hud-block p {
+  margin: 0;
+  font-size: 0.81rem;
+  line-height: 1.48;
+  color: #edf5f6;
+}
+
+.ar-hud-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  padding-top: 0.15rem;
+}
+
+.ar-btn-ghost {
+  background: rgba(255, 255, 255, 0.09) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  color: #f1f5f9 !important;
+}
+
+.ar-btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.18) !important;
+}
+
+/* Toolbar Kontrol di Bawah Viewport Kamera */
+.ar-controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+}
+
+.ar-controls-bar .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.ar-upload-scan-btn {
+  cursor: pointer;
+  margin: 0;
+}
+
+/* Galeri Kartu QR Code Ikan */
+.ar-qr-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.05rem;
+}
+
+.ar-qr-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1.1rem;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.ar-qr-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+body.dark-theme .ar-qr-card {
+  background-color: #182025;
+  border-color: var(--border);
+}
+
+.ar-qr-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.72rem;
+}
+
+.ar-qr-fish-thumb-wrap {
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1.5px solid rgba(24, 122, 124, 0.3);
+  background-color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ar-qr-fish-thumb-wrap.is-fallback {
+  padding: 4px;
+}
+
+.ar-qr-fish-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ar-qr-fish-thumb-wrap.is-fallback .ar-qr-fish-thumb {
+  object-fit: contain;
+}
+
+.ar-qr-head-text h4 {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.ar-qr-head-text span {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+/* Kotak QR selalu putih bersih agar mudah di-scan bahkan di mode Latar Hitam */
+.ar-qr-canvas-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem;
+  background-color: #ffffff;
+  border: 1px solid #dce5e4;
+  border-radius: 12px;
+}
+
+.ar-qr-canvas {
+  display: block;
+  border-radius: 4px;
+}
+
+.ar-qr-offline-msg {
+  font-size: 0.78rem;
+  color: #64748b;
+  text-align: center;
+  padding: 1.5rem 0.5rem;
+}
+
+.ar-qr-meta-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  flex: 1;
+}
+
+.ar-qr-meta-item {
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  background-color: var(--bg-subtle);
+  color: var(--text-muted);
+}
+
+body.dark-theme .ar-qr-meta-item {
+  background-color: #13191d;
+}
+
+.ar-qr-meta-item strong {
+  display: block;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--primary);
+  margin-bottom: 0.1rem;
+}
+
+body.dark-theme .ar-qr-meta-item strong {
+  color: #54c6c8;
+}
+
+.ar-qr-meta-danger {
+  background-color: #fef2f2;
+  border: 1px solid #f7d3d3;
+}
+
+.ar-qr-meta-danger strong {
+  color: #c72c2c !important;
+}
+
+body.dark-theme .ar-qr-meta-danger {
+  background-color: rgba(220, 38, 38, 0.12);
+  border-color: rgba(248, 113, 113, 0.25);
+}
+
+body.dark-theme .ar-qr-meta-danger strong {
+  color: #fca5a5 !important;
+}
+
+.ar-qr-card-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+  margin-top: auto;
+}
+
+/* Mobile Bottom Nav mendukung 5 tab rapi (termasuk AR Scan) */
+@media (max-width: 768px) {
+  .mobile-bottom-nav {
+    grid-template-columns: repeat(5, 1fr) !important;
+    padding: 0.4rem 0.3rem calc(0.45rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .mobile-nav-pill {
+    width: 44px;
+    height: 28px;
+  }
+
+  .mobile-nav-label {
+    font-size: 0.64rem;
+  }
+
+  .ar-viewport {
+    min-height: 450px;
+    aspect-ratio: 3 / 4;
+    max-height: 72vh;
+  }
+
+  .ar-hud-card {
+    width: calc(100% - 18px);
+    padding: 0.9rem 0.95rem;
+  }
+
+  .ar-controls-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ar-controls-bar .ar-upload-scan-btn {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+
+  .ar-controls-bar .btn {
+    justify-content: center;
+  }
+
+  .ar-qr-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1024px) and (min-width: 769px) {
+  .ar-qr-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+
+/* ==========================================================================
+   HOLOGRAM AR 3D — FOTO IKAN MELAYANG 3D + PEDESTAL + PANEL INFO PARALLAX
+   ========================================================================== */
+
+.ar-3d-stage {
+  position: relative;
+  z-index: 8;
+  width: 100%;
+  height: 100%;
+  padding: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 1100px;
+}
+
+.ar-hud-card.ar-hud-3d {
+  position: relative;
+  width: min(96%, 760px);
+  max-height: calc(100% - 12px);
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: 245px minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: center;
+  padding: 1.25rem 1.35rem;
+  border-radius: 20px;
+  background: linear-gradient(145deg, rgba(10, 24, 29, 0.84) 0%, rgba(12, 20, 25, 0.88) 100%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(94, 234, 212, 0.42);
+  box-shadow:
+    0 24px 54px rgba(0, 0, 0, 0.52),
+    0 0 28px rgba(33, 143, 146, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transform-style: preserve-3d;
+  transform: rotateX(var(--ar-rx, 0deg)) rotateY(var(--ar-ry, 0deg));
+  transition: transform 0.18s ease-out;
+  animation: ar3dPopIn 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes ar3dPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.92) rotateX(14deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotateX(0deg);
+  }
+}
+
+.ar-hud-card.ar-hud-3d .ar-hud-close {
+  position: absolute;
+  top: 0.85rem;
+  right: 0.85rem;
+  z-index: 12;
+}
+
+/* Kolom Kiri: Visual 3D Foto Ikan Melayang + Pedestal Hologram */
+.ar-3d-fish-showcase {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 0.65rem 0.5rem 0.35rem;
+  transform-style: preserve-3d;
+}
+
+.ar-holo-beam {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 170px;
+  height: 155px;
+  background: radial-gradient(ellipse at 50% 85%, rgba(94, 234, 212, 0.32) 0%, rgba(33, 143, 146, 0.1) 48%, transparent 75%);
+  filter: blur(8px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.ar-3d-fish-card-frame {
+  position: relative;
+  z-index: 3;
+  width: 142px;
+  height: 142px;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 2px solid rgba(94, 234, 212, 0.72);
+  background-color: #ffffff;
+  box-shadow:
+    0 18px 34px rgba(0, 0, 0, 0.48),
+    0 0 24px rgba(94, 234, 212, 0.34);
+  transform: translateZ(52px);
+  animation: arFishLevitate 3.4s ease-in-out infinite;
+}
+
+.ar-3d-fish-card-frame.is-fallback {
+  padding: 14px;
+}
+
+@keyframes arFishLevitate {
+  0%, 100% {
+    transform: translateZ(52px) translateY(0px) rotateY(-5deg);
+  }
+  50% {
+    transform: translateZ(64px) translateY(-10px) rotateY(5deg);
+  }
+}
+
+.ar-3d-fish-shine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0.04) 42%, transparent 65%);
+  pointer-events: none;
+}
+
+/* Pedestal Cincin Hologram 3D Berputar di Bawah Foto Ikan */
+.ar-holo-pedestal {
+  position: relative;
+  width: 150px;
+  height: 36px;
+  margin-top: -8px;
+  margin-bottom: 0.45rem;
+  transform: rotateX(70deg) translateZ(8px);
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.ar-holo-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(94, 234, 212, 0.65);
+  box-shadow: 0 0 16px rgba(94, 234, 212, 0.45), inset 0 0 12px rgba(94, 234, 212, 0.25);
+}
+
+.ar-holo-ring.ring-outer {
+  border-style: dashed;
+  animation: arRingSpin 9s linear infinite;
+}
+
+.ar-holo-ring.ring-inner {
+  inset: 18%;
+  border-color: rgba(153, 246, 228, 0.85);
+  animation: arRingSpinReverse 6s linear infinite;
+}
+
+@keyframes arRingSpin {
+  from { transform: rotateZ(0deg); }
+  to { transform: rotateZ(360deg); }
+}
+
+@keyframes arRingSpinReverse {
+  from { transform: rotateZ(360deg); }
+  to { transform: rotateZ(0deg); }
+}
+
+.ar-3d-fish-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.16rem;
+  margin-bottom: 0.55rem;
+  transform: translateZ(26px);
+}
+
+.ar-3d-fish-caption .ar-hud-badge {
+  align-self: center;
+}
+
+.ar-3d-fish-caption h4 {
+  margin: 0.15rem 0 0;
+  font-size: 1.24rem;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.02em;
+}
+
+.ar-3d-fish-showcase .ar-hud-specs-strip {
+  justify-content: center;
+  transform: translateZ(20px);
+}
+
+/* Kolom Kanan: Panel Info 3D */
+.ar-3d-info-column {
+  display: flex;
+  flex-direction: column;
+  gap: 0.72rem;
+  padding-right: 0.3rem;
+  transform: translateZ(28px);
+}
+
+.ar-3d-info-column .ar-hud-block {
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.22);
+}
+
+@media (max-width: 768px) {
+  .ar-3d-stage {
+    padding: 0.55rem;
+  }
+
+  .ar-hud-card.ar-hud-3d {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+    padding: 0.95rem;
+    width: 100%;
+    max-height: calc(100% - 8px);
+  }
+
+  .ar-3d-fish-card-frame {
+    width: 108px;
+    height: 108px;
+    border-radius: 18px;
+  }
+
+  .ar-holo-pedestal {
+    width: 118px;
+    height: 28px;
+    margin-bottom: 0.25rem;
+  }
+
+  .ar-3d-info-column {
+    padding-right: 0;
+  }
+}
+
+
+/* ==========================================================================
+   SPATIAL QR TRACKING 60FPS — KARTU AR 3D BERGERAK MENGIKUTI POSISI QR CODE
+   ========================================================================== */
+
+.ar-3d-stage {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+  perspective: 1100px;
+}
+
+.ar-hud-card.ar-hud-3d {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  pointer-events: auto;
+  will-change: transform;
+  transform-origin: center center;
+  transform:
+    translate3d(var(--ar-tx, 50%), var(--ar-ty, 50%), 0)
+    translate(-50%, -50%)
+    scale(var(--ar-scale, 1))
+    rotateZ(var(--ar-roll, 0deg))
+    rotateX(var(--ar-rx, 0deg))
+    rotateY(var(--ar-ry, 0deg));
+  transition: none;
+  animation: none;
+}
+
+/* Mode Tracking Aktif: ukuran proporsional agar bebas melayang ke kiri, kanan, atas & bawah mengikuti QR */
+.ar-hud-card.ar-hud-3d.ar-tracking-active {
+  width: 455px;
+  max-width: calc(100% - 20px);
+  grid-template-columns: 158px minmax(0, 1fr);
+  gap: 0.85rem;
+  padding: 0.9rem 0.95rem;
+  border-radius: 18px;
+}
+
+.ar-hud-card.ar-hud-3d.ar-tracking-active .ar-3d-fish-showcase {
+  padding: 0.35rem 0.2rem 0.2rem;
+}
+
+.ar-hud-card.ar-hud-3d.ar-tracking-active .ar-3d-fish-card-frame {
+  width: 108px;
+  height: 108px;
+  border-radius: 16px;
+}
+
+.ar-hud-card.ar-hud-3d.ar-tracking-active .ar-holo-beam {
+  width: 130px;
+  height: 120px;
+}
+
+.ar-hud-card.ar-hud-3d.ar-tracking-active .ar-holo-pedestal {
+  width: 116px;
+  height: 28px;
+  margin-bottom: 0.3rem;
+}
+
+.ar-hud-card.ar-hud-3d.ar-tracking-active .ar-3d-fish-caption h4 {
+  font-size: 1.02rem;
+}
+
+.ar-hud-card.ar-hud-3d.ar-tracking-active .ar-hud-latin {
+  font-size: 0.7rem;
+}
+
+.ar-hud-card.ar-hud-3d.ar-tracking-active .ar-hud-chip {
+  font-size: 0.66rem;
+  padding: 0.18rem 0.48rem;
+}
+
+.ar-hud-card.ar-hud-3d.ar-tracking-active .ar-hud-grid {
+  gap: 0.4rem;
+}
+
+.ar-hud-card.ar-hud-3d.ar-tracking-active .ar-hud-block {
+  padding: 0.45rem 0.6rem;
+  border-radius: 9px;
+}
+
+.ar-hud-card.ar-hud-3d.ar-tracking-active .ar-hud-label {
+  font-size: 0.62rem;
+  margin-bottom: 0.12rem;
+}
+
+.ar-hud-card.ar-hud-3d.ar-tracking-active .ar-hud-block p {
+  font-size: 0.72rem;
+  line-height: 1.38;
+}
+
+.ar-hud-card.ar-hud-3d.ar-tracking-active .ar-hud-actions .btn {
+  padding: 0.32rem 0.65rem;
+  font-size: 0.72rem;
+}
+
+@media (max-width: 768px) {
+  .ar-hud-card.ar-hud-3d.ar-tracking-active {
+    width: 286px;
+    grid-template-columns: 1fr;
+    gap: 0.55rem;
+    padding: 0.75rem 0.8rem;
+  }
+
+  .ar-hud-card.ar-hud-3d.ar-tracking-active .ar-3d-fish-card-frame {
+    width: 82px;
+    height: 82px;
+  }
+
+  .ar-hud-card.ar-hud-3d.ar-tracking-active .ar-holo-pedestal {
+    width: 90px;
+    height: 22px;
+  }
+}
