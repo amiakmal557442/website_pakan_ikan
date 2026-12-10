@@ -343,6 +343,7 @@ const waterTurbSummaryText = document.getElementById('waterTurbSummaryText');
 const waterUltrasonicSummaryText = document.getElementById('waterUltrasonicSummaryText');
 const waterFuzzySummaryText = document.getElementById('waterFuzzySummaryText');
 const waterFuzzyNextFeedText = document.getElementById('waterFuzzyNextFeedText');
+const btnGoToAutoSchedule = document.getElementById('btnGoToAutoSchedule');
 const waterReadingsList = document.getElementById('waterReadingsList');
 
 // Layar Intro / Splash
@@ -417,12 +418,8 @@ const turbLabelDirty = document.getElementById('turbLabelDirty');
 const themeToggleBtn = document.getElementById('themeToggleBtn');
 const themeToggleText = document.getElementById('themeToggleText');
 
-// Komponen Diagram Perbandingan Pakan
-const tabFeedBarChart = document.getElementById('tabFeedBarChart');
-const tabFeedDonutChart = document.getElementById('tabFeedDonutChart');
-const feedBarChartView = document.getElementById('feedBarChartView');
+// Komponen Diagram Perbandingan Pakan (Donut)
 const feedDonutChartView = document.getElementById('feedDonutChartView');
-const feedBarsContainer = document.getElementById('feedBarsContainer');
 const chartFeedTodayVal = document.getElementById('chartFeedTodayVal');
 const chartFeedTodayGram = document.getElementById('chartFeedTodayGram');
 const chartFeedTargetVal = document.getElementById('chartFeedTargetVal');
@@ -432,10 +429,8 @@ const chartFeedRemainingVal = document.getElementById('chartFeedRemainingVal');
 const donutProgressRing = document.getElementById('donutProgressRing');
 const donutPercentText = document.getElementById('donutPercentText');
 const donutDoneText = document.getElementById('donutDoneText');
-const donutRemainText = document.getElementById('donutRemainText');
 const donutStorageText = document.getElementById('donutStorageText');
 const feedChartFooterNote = document.getElementById('feedChartFooterNote');
-let currentFeedChartTab = 'bar';
 
 let selectedFeedGrams = 25;
 let dataFetchTimer = null;
@@ -1806,27 +1801,58 @@ function renderWaterTextSummary() {
   }
 
   if (waterFuzzyNextFeedText) {
-    const activeSchedules = Array.isArray(appState.schedules) ? appState.schedules.filter(s => s.enabled) : [];
-    if (activeSchedules.length === 0) {
-      waterFuzzyNextFeedText.innerHTML = `<span class="kp-value">Tidak Ada Jadwal Aktif</span><span class="kp-note kp-warn">Aktifkan atau tambah jadwal pada panel Jadwal Pakan Otomatis</span>`;
+    const allSchedules = Array.isArray(appState.schedules)
+      ? [...appState.schedules].sort((a, b) => (a.time || '').localeCompare(b.time || ''))
+      : [];
+    const activeSchedules = allSchedules.filter(s => s && s.enabled);
+
+    if (allSchedules.length === 0) {
+      waterFuzzyNextFeedText.innerHTML = `<span class="kp-value">Belum Ada Jadwal</span><span class="kp-note kp-warn">Tambah jadwal pada panel Jadwal Pakan Otomatis</span>`;
+    } else if (activeSchedules.length === 0) {
+      const chipsHtml = allSchedules.map(s => `<span class="fuzzy-schedule-chip is-off">${s.time} <small>(Nonaktif)</small></span>`).join('');
+      waterFuzzyNextFeedText.innerHTML = `
+        <span class="kp-value">Semua Jadwal Nonaktif (${allSchedules.length} jadwal)</span>
+        <div class="fuzzy-schedule-chips">${chipsHtml}</div>
+        <span class="kp-note kp-warn">Aktifkan jadwal pada panel Jadwal Pakan Otomatis</span>
+      `;
     } else {
       const now = new Date();
       const currentHM = now.toTimeString().substring(0, 5);
-      const sortedActive = [...activeSchedules].sort((a, b) => a.time.localeCompare(b.time));
-      const upcoming = sortedActive.find(s => s.time > currentHM);
-      const nextSchedule = upcoming || sortedActive[0];
+      const upcoming = activeSchedules.find(s => s.time > currentHM);
+      const nextSchedule = upcoming || activeSchedules[0];
       const nextTimeLabel = upcoming ? `${nextSchedule.time} (Hari Ini)` : `${nextSchedule.time} (Besok)`;
 
       const score = (appState.sugenoScore !== null && appState.sugenoScore !== undefined && !isNaN(appState.sugenoScore)) ? parseFloat(appState.sugenoScore) : 0.88;
       const foodPct = (appState.foodLevelPercent !== null && appState.foodLevelPercent !== undefined && !isNaN(appState.foodLevelPercent)) ? parseFloat(appState.foodLevelPercent) : 85;
       const plan = getFuzzyFeedPlan(score);
+      const nextUnits = calcFuzzyDispenseUnits(nextSchedule.grams, plan);
+
+      const chipsHtml = allSchedules.map(s => {
+        const period = getSchedulePeriodLabel(s.time);
+        if (!s.enabled) {
+          return `<span class="fuzzy-schedule-chip is-off">${period} ${s.time} <small>(Nonaktif)</small></span>`;
+        }
+        const sUnits = calcFuzzyDispenseUnits(s.grams, plan);
+        const isNextChip = s.id === nextSchedule.id;
+        const isPassed = s.time <= currentHM;
+        const chipCls = isNextChip ? 'is-next' : (isPassed ? 'is-passed' : '');
+        const tag = isNextChip ? (upcoming ? 'Berikutnya' : 'Besok') : (isPassed ? 'Lewat' : 'Hari Ini');
+        return `<span class="fuzzy-schedule-chip ${chipCls}">${period} ${s.time} &bull; ${formatFeedDuration(sUnits)} <small>(${tag})</small></span>`;
+      }).join('');
 
       if (foodPct <= 7) {
-        waterFuzzyNextFeedText.innerHTML = `<span class="kp-value">${nextTimeLabel} &bull; Ditunda</span><span class="kp-note kp-alert">Stok pakan habis/kritis (${Math.round(foodPct)}%) — proteksi katup aktif</span>`;
+        waterFuzzyNextFeedText.innerHTML = `
+          <span class="kp-value">Berikutnya: ${nextTimeLabel} &bull; Ditunda (${activeSchedules.length}/${allSchedules.length} aktif)</span>
+          <div class="fuzzy-schedule-chips">${chipsHtml}</div>
+          <span class="kp-note kp-alert">Stok pakan habis/kritis (${Math.round(foodPct)}%) — proteksi katup aktif</span>
+        `;
       } else {
-        const adjustedGrams = calcFuzzyDispenseUnits(nextSchedule.grams, plan);
         const noteClass = score < 0.35 ? 'kp-alert' : (plan.ratio >= 1 ? 'kp-safe' : 'kp-warn');
-        waterFuzzyNextFeedText.innerHTML = `<span class="kp-value">${nextTimeLabel} &bull; ${formatFeedDuration(adjustedGrams)}</span><span class="kp-note ${noteClass}">${plan.label} (${plan.cycles} siklus servo)</span>`;
+        waterFuzzyNextFeedText.innerHTML = `
+          <span class="kp-value">Berikutnya: ${nextTimeLabel} &bull; ${formatFeedDuration(nextUnits)} <small>(${activeSchedules.length}/${allSchedules.length} aktif)</small></span>
+          <div class="fuzzy-schedule-chips">${chipsHtml}</div>
+          <span class="kp-note ${noteClass}">${plan.label} (${plan.cycles} siklus servo)</span>
+        `;
       }
     }
   }
@@ -1979,10 +2005,18 @@ function startSensorMonitoring() {
         // gunakan Direct Firebase Cloud REST API secara otomatis!
         if (!isOk) {
           try {
-            const directUrl = `${FIREBASE_CONFIG.databaseURL}/pond/sensors.json`;
-            const directRes = await fetch(directUrl, { cache: 'no-store' });
+            const directSensorsUrl = `${FIREBASE_CONFIG.databaseURL}/pond/sensors.json`;
+            const directSchedulesUrl = `${FIREBASE_CONFIG.databaseURL}/pond/schedules.json`;
+            const [directRes, schedRes] = await Promise.all([
+              fetch(directSensorsUrl, { cache: 'no-store' }),
+              fetch(directSchedulesUrl, { cache: 'no-store' }).catch(() => null)
+            ]);
             if (directRes.ok) {
               const rawData = await directRes.json();
+              let remoteSchedules = null;
+              if (schedRes && schedRes.ok) {
+                try { remoteSchedules = await schedRes.json(); } catch (eSched) { remoteSchedules = null; }
+              }
               if (rawData && typeof rawData === 'object') {
                 const parseSuhu = (val) => {
                   if (val === null || val === undefined || isNaN(val) || Number(val) <= -50 || Number(val) >= 120) return null;
@@ -2002,6 +2036,7 @@ function startSensorMonitoring() {
                   feed_count_today: (rawData.feed_count_today !== undefined && rawData.feed_count_today !== null) ? Number(rawData.feed_count_today) : undefined,
                   feed_date: rawData.feed_date || null,
                   sugenoScore: rawData.sugenoScore ?? null,
+                  schedules: remoteSchedules,
                   uptime_sec: (rawData.uptime_sec !== undefined && rawData.uptime_sec !== null && !isNaN(Number(rawData.uptime_sec))) ? Number(rawData.uptime_sec) : null,
                   updated_at: rawData.updated_at ?? null
                 };
@@ -2042,10 +2077,11 @@ function startSensorMonitoring() {
           if (data.sugenoScore !== undefined && data.sugenoScore !== null) {
             appState.sugenoScore = parseFloat(data.sugenoScore);
           }
-          if (data.schedules && (Date.now() - lastScheduleLocalEditAt > 6000)) {
+          if (data.schedules && (Date.now() - lastScheduleLocalEditAt > 6000) && editingScheduleId === null) {
             const cleanedRemote = sanitizeSchedulesList(data.schedules);
-            if (cleanedRemote.length > 0) {
+            if (cleanedRemote.length > 0 && JSON.stringify(cleanedRemote) !== JSON.stringify(appState.schedules)) {
               appState.schedules = cleanedRemote;
+              saveState();
               renderSchedules();
               updateNextScheduleBadge();
               renderFeedChart();
@@ -2319,6 +2355,18 @@ function initEventListeners() {
     btnResetFeedToday.addEventListener('click', () => {
       if (confirm('Reset hitungan Pakan Hari Ini kembali ke 0 kali?')) {
         resetFeedTodayCount();
+      }
+    });
+  }
+
+  if (btnGoToAutoSchedule) {
+    btnGoToAutoSchedule.addEventListener('click', () => {
+      switchView('dashboard');
+      const panel = document.getElementById('cardSchedulePanel');
+      if (panel) {
+        setTimeout(() => {
+          panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 80);
       }
     });
   }
@@ -3231,27 +3279,11 @@ function applyTheme(isDark) {
 }
 
 // ========================================================
-// 15. DIAGRAM PERBANDINGAN PAKAN (CHART)
+// 15. DIAGRAM PERBANDINGAN PAKAN (DONUT)
 // ========================================================
 function initFeedChartTabs() {
-  if (tabFeedBarChart && tabFeedDonutChart) {
-    tabFeedBarChart.addEventListener('click', () => {
-      currentFeedChartTab = 'bar';
-      tabFeedBarChart.classList.add('active');
-      tabFeedDonutChart.classList.remove('active');
-      if (feedBarChartView) feedBarChartView.style.display = 'block';
-      if (feedDonutChartView) feedDonutChartView.style.display = 'none';
-      renderFeedChart();
-    });
-
-    tabFeedDonutChart.addEventListener('click', () => {
-      currentFeedChartTab = 'donut';
-      tabFeedDonutChart.classList.add('active');
-      tabFeedBarChart.classList.remove('active');
-      if (feedBarChartView) feedBarChartView.style.display = 'none';
-      if (feedDonutChartView) feedDonutChartView.style.display = 'block';
-      renderFeedChart();
-    });
+  if (feedDonutChartView) {
+    feedDonutChartView.style.display = 'block';
   }
 }
 
@@ -3281,73 +3313,6 @@ function renderFeedChart() {
     feedChartTotalSummaryEl.textContent = `${todayCount} kali (${percent}%)`;
   }
 
-  // Render Diagram Batang Sesi (Horizontal Minimalis)
-  if (feedBarsContainer) {
-    feedBarsContainer.innerHTML = '';
-
-    const now = new Date();
-    const currentHM = now.toTimeString().substring(0, 5);
-    const sessions = [];
-
-    if (Array.isArray(appState.schedules)) {
-      appState.schedules.forEach((sch) => {
-        const label = getSchedulePeriodLabel(sch.time);
-        let sessionCount = 0;
-        let valueLabel = '0 kali';
-        if (!sch.enabled) {
-          valueLabel = 'Nonaktif';
-        } else if (sch.time <= currentHM && todayCount > 0) {
-          sessionCount = 1;
-          valueLabel = '1 kali';
-        } else if (sch.time <= currentHM) {
-          valueLabel = '0 kali';
-        } else {
-          valueLabel = 'Menunggu';
-        }
-
-        sessions.push({
-          label: `${label} (${sch.time})`,
-          count: sessionCount,
-          valueLabel,
-          isManual: false
-        });
-      });
-    }
-
-    const manualCount = Math.max(0, Number(appState.feedManualCountToday) || (appState.feedManualToday > 0 ? 1 : 0));
-    if (manualCount > 0) {
-      sessions.push({
-        label: 'Manual',
-        count: manualCount,
-        valueLabel: `${manualCount} kali`,
-        isManual: true
-      });
-    }
-
-    if (sessions.length === 0) {
-      feedBarsContainer.innerHTML = '<p class="section-desc" style="text-align:center; padding:1rem 0;">Belum ada jadwal pakan terdaftar.</p>';
-    } else {
-      const maxCount = Math.max(1, ...sessions.map(s => s.count));
-
-      sessions.forEach(session => {
-        const barPercent = session.count > 0
-          ? Math.min(100, Math.max(28, Math.round((session.count / maxCount) * 88)))
-          : 10;
-
-        const row = document.createElement('div');
-        row.className = 'feed-bar-minimal-row';
-        row.innerHTML = `
-          <span class="feed-bar-minimal-label">${session.label}</span>
-          <div class="feed-bar-minimal-track">
-            <div class="feed-bar-minimal-fill ${session.isManual ? 'is-manual' : ''}" style="width: ${barPercent}%;"></div>
-          </div>
-          <span class="feed-bar-minimal-val">${session.valueLabel}</span>
-        `;
-        feedBarsContainer.appendChild(row);
-      });
-    }
-  }
-
   // Render Diagram Donut (SVG Progress Ring)
   if (donutProgressRing) {
     const circumference = 389.56; // 2 * pi * 62
@@ -3356,7 +3321,6 @@ function renderFeedChart() {
   }
   if (donutPercentText) donutPercentText.textContent = `${percent}%`;
   if (donutDoneText) donutDoneText.textContent = `${todayCount} kali`;
-  if (donutRemainText) donutRemainText.textContent = `${remainingCount} kali`;
   if (donutStorageText) {
     const cap = appState.storageCapacity || 360;
     const storagePercent = Math.max(0, Math.round((appState.storageRemaining / cap) * 100));
@@ -3367,9 +3331,9 @@ function renderFeedChart() {
   if (feedChartFooterNote) {
     const activeFish = getActiveFish();
     if (percent >= 100) {
-      feedChartFooterNote.innerHTML = `<span>Target pakan harian <strong>${activeFish.name}</strong> telah terpenuhi (${todaySeconds} detik). Jaga kolam tetap bersih dari sisa pakan.</span>`;
+      feedChartFooterNote.innerHTML = `<span>Target pakan harian <strong>${activeFish.name}</strong> telah terpenuhi (${todayCount} kali). Jaga kolam tetap bersih dari sisa pakan.</span>`;
     } else if (percent >= 50) {
-      feedChartFooterNote.innerHTML = `<span>Konsumsi pakan <strong>${activeFish.name}</strong> berjalan baik (${percent}%). Tersisa <strong>${remainingSeconds} detik</strong> untuk sesi berikutnya.</span>`;
+      feedChartFooterNote.innerHTML = `<span>Konsumsi pakan <strong>${activeFish.name}</strong> berjalan baik (${percent}%). Tersisa <strong>${remainingCount} kali</strong> untuk sesi berikutnya.</span>`;
     } else {
       feedChartFooterNote.innerHTML = `<span>Kebutuhan harian <strong>${activeFish.name}</strong> baru terpenuhi ${percent}%. Pastikan dispenser berjalan sesuai jadwal otomatis.</span>`;
     }
