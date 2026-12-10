@@ -37,14 +37,14 @@ const DEFAULT_STATE = {
   // Mode default langsung aktif ke Firebase
   mode: 'firebase',
   arduinoIp: 'http://192.168.1.50',
-  feedApiUrl: 'http://192.168.1.50/feed?gram=',
+  feedApiUrl: 'http://192.168.1.50/feed?duration_sec=',
   refreshInterval: 3,
 
   // Endpoint Backend Firebase (PHP Native atau Laravel)
   firebaseApiUrl: 'backend-php/api.php',
   fbRefreshInterval: 3,
 
-  // Kalibrasi Laju Feeder (gram per 1 detik bukaan servo)
+  // Skala konversi internal tetap (10 unit = 1 detik bukaan servo, tanpa kalibrasi gram)
   feederGramPerSec: 10,
 
   // Jeda Pakan Manual (Cooldown 5 Jam) & Pelacak Penundaan Fuzzy
@@ -61,6 +61,7 @@ const DEFAULT_STATE = {
   feedTarget: 160, // gram (otomatis mengikuti total jadwal aktif)
   feedCountToday: 0,
   feedManualToday: 0,
+  feedManualCountToday: 0,
 
   // Sensor
   currentTemp: 28.4,
@@ -140,6 +141,20 @@ const DEFAULT_STATE = {
   ]
 };
 
+function sanitizeSchedulesList(rawSchedules) {
+  const list = Array.isArray(rawSchedules)
+    ? rawSchedules
+    : (rawSchedules && typeof rawSchedules === 'object' ? Object.values(rawSchedules) : []);
+  return list
+    .filter(s => s && typeof s === 'object' && typeof s.time === 'string' && /^\d{2}:\d{2}/.test(s.time))
+    .map((s, idx) => ({
+      id: (typeof s.id === 'number' && !isNaN(s.id)) ? s.id : idx + 1,
+      time: s.time.slice(0, 5),
+      grams: Math.max(5, Math.round(parseFloat(s.grams) || 25)),
+      enabled: s.enabled !== false
+    }));
+}
+
 // Ambil state dari localStorage atau gunakan default
 let appState = loadState();
 
@@ -155,12 +170,9 @@ function loadState() {
       if (merged.mode === 'simulation') {
         merged.mode = 'firebase';
       }
-      // Sanitasi nilai jadwal agar selalu bilangan bulat & minimal 5 gram
-      if (Array.isArray(merged.schedules)) {
-        merged.schedules.forEach(s => {
-          s.grams = Math.max(5, Math.round(parseFloat(s.grams) || 25));
-        });
-      }
+      // Sanitasi nilai jadwal agar aman dari entri null/rusak
+      const cleanedSchedules = sanitizeSchedulesList(merged.schedules);
+      merged.schedules = cleanedSchedules.length > 0 ? cleanedSchedules : [...DEFAULT_STATE.schedules];
       // Sanitasi data tipe ikan (Koki, Guppy, Ikan Mas) + pastikan gambar & info AR bawaan terisi
       const defaultFishMap = {};
       DEFAULT_STATE.fishTypes.forEach(df => { defaultFishMap[df.id] = df; });
@@ -190,12 +202,14 @@ function loadState() {
         merged.feedToday = 0;
         merged.feedCountToday = 0;
         merged.feedManualToday = 0;
+        merged.feedManualCountToday = 0;
       }
       merged.storageCapacity = DEFAULT_STATE.storageCapacity;
       merged.feederGramPerSec = Math.max(0.5, Math.min(100, parseFloat(merged.feederGramPerSec) || 10));
       merged.feedToday = Math.max(0, Number(merged.feedToday) || 0);
       merged.feedCountToday = Math.max(0, Number(merged.feedCountToday) || 0);
       merged.feedManualToday = Math.max(0, Number(merged.feedManualToday) || 0);
+      merged.feedManualCountToday = Math.max(0, Number(merged.feedManualCountToday) || 0);
       return merged;
     }
   } catch (e) {
@@ -222,6 +236,7 @@ function ensureTodayFeedState() {
     appState.feedToday = 0;
     appState.feedCountToday = 0;
     appState.feedManualToday = 0;
+    appState.feedManualCountToday = 0;
     saveState();
     return true;
   }
@@ -245,6 +260,16 @@ function computeDailyFeedTarget() {
   return appState.feedTarget;
 }
 
+/**
+ * Menghitung target jumlah gerakan/pemberian pakan harian dari jumlah jadwal aktif
+ */
+function computeDailyFeedCountTarget() {
+  if (Array.isArray(appState.schedules)) {
+    return appState.schedules.filter(s => s && s.enabled).length;
+  }
+  return 0;
+}
+
 // ========================================================
 // 2. INISIALISASI ELEMEN DOM
 // ========================================================
@@ -262,6 +287,7 @@ const feedTargetLabelEl = document.getElementById('feedTargetLabel');
 const feedCountTodayEl = document.getElementById('feedCountToday');
 const feedPercentTodayEl = document.getElementById('feedPercentToday');
 const feedTodayBarEl = document.getElementById('feedTodayBar');
+const btnResetFeedToday = document.getElementById('btnResetFeedToday');
 
 const storageGramsEl = document.getElementById('storageGrams');
 const storageStatusEl = document.getElementById('storageStatus');
@@ -305,6 +331,7 @@ const newScheduleTime = document.getElementById('newScheduleTime');
 const newScheduleGrams = document.getElementById('newScheduleGrams');
 const btnSaveSchedule = document.getElementById('btnSaveSchedule');
 const scheduleListContainer = document.getElementById('scheduleListContainer');
+const scheduleAlarmSummaryEl = document.getElementById('scheduleAlarmSummary');
 
 // Pemantauan Air Berbasis Teks
 const waterStatusBadge = document.getElementById('waterStatusBadge');
@@ -345,10 +372,6 @@ const btnTestConnection = document.getElementById('btnTestConnection');
 const testConnectionResult = document.getElementById('testConnectionResult');
 const btnTestFirebase = document.getElementById('btnTestFirebase');
 const testFirebaseResult = document.getElementById('testFirebaseResult');
-const feederGramPerSecInput = document.getElementById('feederGramPerSecInput');
-const calibrationPreviewHint = document.getElementById('calibrationPreviewHint');
-const btnTestFeederCalibration = document.getElementById('btnTestFeederCalibration');
-const testCalibrationResult = document.getElementById('testCalibrationResult');
 
 // Modal Panduan Pemasangan IoT
 const btnOpenIotGuide = document.getElementById('btnOpenIotGuide');
@@ -423,20 +446,27 @@ let lastWaterLogTime = 0;
 // 3. INISIALISASI APLIKASI
 // ========================================================
 document.addEventListener('DOMContentLoaded', () => {
-  initThemeToggle();
-  initNavigationDrawer();
   initIntroSplash();
-  initDateTime();
-  initFeedChartTabs();
-  renderWaterTextSummary();
-  renderWaterReadingsList();
-  renderAllState();
-  updateScheduleDurationLabels();
-  syncFishProfileToFirebase(getActiveFish());
-  renderFeedChart();
-  initEventListeners();
-  initArFeature();
-  startSensorMonitoring();
+  const safeInit = (fn, label) => {
+    try {
+      fn();
+    } catch (err) {
+      console.error(`[Init:${label}]`, err);
+    }
+  };
+  safeInit(initThemeToggle, 'theme');
+  safeInit(initNavigationDrawer, 'drawer');
+  safeInit(initDateTime, 'datetime');
+  safeInit(initFeedChartTabs, 'chartTabs');
+  safeInit(renderWaterTextSummary, 'waterSummary');
+  safeInit(renderWaterReadingsList, 'waterReadings');
+  safeInit(renderAllState, 'allState');
+  safeInit(updateScheduleDurationLabels, 'scheduleLabels');
+  safeInit(() => syncFishProfileToFirebase(getActiveFish()), 'fishProfileSync');
+  safeInit(renderFeedChart, 'feedChart');
+  safeInit(initEventListeners, 'eventListeners');
+  safeInit(initArFeature, 'arFeature');
+  safeInit(startSensorMonitoring, 'sensorMonitoring');
 });
 
 // ========================================================
@@ -647,6 +677,8 @@ function initIntroSplash() {
 // ========================================================
 // 5. WAKTU & JAM SISTEM
 // ========================================================
+let lastRenderedAlarmMinute = '';
+
 function initDateTime() {
   const updateClock = () => {
     const now = new Date();
@@ -658,6 +690,18 @@ function initDateTime() {
 
     // Cek jadwal pakan per menit
     checkScheduledFeed(now);
+
+    // Segarkan status alarm jadwal hari ini tiap berganti menit (saat tidak sedang edit)
+    const currentHM = now.toTimeString().substring(0, 5);
+    if (lastRenderedAlarmMinute !== currentHM) {
+      lastRenderedAlarmMinute = currentHM;
+      if (editingScheduleId === null) {
+        renderSchedules();
+      } else {
+        renderScheduleAlarmSummary(now);
+      }
+      updateNextScheduleBadge();
+    }
 
     // Perbarui countdown jeda pakan manual 5 jam secara real-time
     updateFeedButtonCooldownUI();
@@ -789,18 +833,49 @@ function renderSensors() {
 /**
  * Menghitung & Menampilkan Metrik Pakan (Hari Ini & Sisa Tabung)
  */
+let lastFeedResetAt = 0;
+
+function resetFeedTodayCount() {
+  lastFeedResetAt = Date.now();
+  appState.feedDate = getTodayDateKey();
+  appState.feedToday = 0;
+  appState.feedCountToday = 0;
+  appState.feedManualToday = 0;
+  appState.feedManualCountToday = 0;
+  saveState();
+  renderFeedMetrics();
+  renderFeedChart();
+
+  if (appState.mode === 'firebase' && FIREBASE_CONFIG && FIREBASE_CONFIG.databaseURL) {
+    const sensorsUrl = `${FIREBASE_CONFIG.databaseURL}/pond/sensors.json?auth=${FIREBASE_CONFIG.apiKey}`;
+    fetch(sensorsUrl, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        feed_today: 0,
+        feed_count_today: 0,
+        feed_date: getTodayDateKey()
+      })
+    }).catch(() => { });
+  }
+}
+
 function renderFeedMetrics() {
   ensureTodayFeedState();
-  const dailyTarget = computeDailyFeedTarget();
-  const feedToday = Math.max(0, Number(appState.feedToday) || 0);
+  computeDailyFeedTarget();
+  const dailyCountTarget = computeDailyFeedCountTarget();
   const feedCount = Math.max(0, Number(appState.feedCountToday) || 0);
 
-  // Pakan Hari Ini
-  feedTodayValueEl.textContent = feedToday;
-  feedTargetLabelEl.textContent = `${dailyTarget} gram`;
-  if (feedCountTodayEl) feedCountTodayEl.textContent = `${feedCount} kali`;
+  // Pakan Hari Ini (dihitung berdasarkan berapa kali servo bergerak / pemberian pakan)
+  feedTodayValueEl.textContent = feedCount;
+  feedTargetLabelEl.textContent = `${dailyCountTarget} kali`;
+  if (feedCountTodayEl) {
+    feedCountTodayEl.textContent = dailyCountTarget > 0
+      ? `${dailyCountTarget} jadwal aktif`
+      : 'Belum ada jadwal aktif';
+  }
 
-  const percentToday = dailyTarget > 0 ? Math.min(100, Math.round((feedToday / dailyTarget) * 100)) : 0;
+  const percentToday = dailyCountTarget > 0 ? Math.min(100, Math.round((feedCount / dailyCountTarget) * 100)) : 0;
   feedPercentTodayEl.textContent = `${percentToday}%`;
   feedTodayBarEl.style.width = `${percentToday}%`;
   feedTodayBarEl.style.backgroundColor = '#187a7c';
@@ -832,7 +907,7 @@ function renderFeedMetrics() {
   if (storagePercentRightEl) storagePercentRightEl.textContent = `${storagePercent}%`;
 
   if (storageSensorInfo) {
-    storageSensorInfo.textContent = `(~${estGrams} / ${maxCapacity} gr)`;
+    storageSensorInfo.textContent = `(${storagePercent}% terisi)`;
   }
 
   storageBarEl.style.width = `${storagePercent}%`;
@@ -963,8 +1038,8 @@ async function dispenseFeed(grams, source = 'Manual', cycles = 3) {
     return false;
   }
 
-  if (source === 'Manual' && appState.storageRemaining < grams) {
-    const allowTest = confirm(`Sensor ultrasonik mendeteksi level pakan tabung kritis/kosong (Tersisa: ~${appState.storageRemaining} gram / ${appState.foodLevelPercent}%).\n\nApakah Anda ingin tetap membuka servo dispenser untuk pengujian alat?`);
+  if (source === 'Manual' && appState.foodLevelPercent <= 7) {
+    const allowTest = confirm(`Sensor ultrasonik mendeteksi level pakan tabung kritis/kosong (${appState.foodLevelPercent}%).\n\nApakah Anda ingin tetap membuka servo dispenser untuk pengujian alat?`);
     if (!allowTest) return false;
   }
 
@@ -1074,7 +1149,10 @@ async function dispenseFeed(grams, source = 'Manual', cycles = 3) {
     // Mode Hardware: Kirim request HTTP ke Arduino / ESP32
     try {
       const sep = appState.feedApiUrl.includes('?') ? '&' : '?';
-      const url = `${appState.feedApiUrl}${grams}${sep}duration_ms=${durationMs}&duration_sec=${durationSec}&servo_cycles=${servoCycles}`;
+      const baseFeedUrl = appState.feedApiUrl.endsWith('=')
+        ? `${appState.feedApiUrl}${durationSec}`
+        : `${appState.feedApiUrl}${sep}duration_sec=${durationSec}`;
+      const url = `${baseFeedUrl}&duration_ms=${durationMs}&servo_cycles=${servoCycles}`;
       const response = await fetch(url, { method: 'GET', mode: 'cors' });
       if (response.ok) {
         success = true;
@@ -1102,6 +1180,7 @@ async function dispenseFeed(grams, source = 'Manual', cycles = 3) {
     appState.feedCountToday = Math.max(0, Number(appState.feedCountToday) || 0) + 1;
     if (source === 'Manual') {
       appState.feedManualToday = Math.max(0, Number(appState.feedManualToday) || 0) + grams;
+      appState.feedManualCountToday = Math.max(0, Number(appState.feedManualCountToday) || 0) + 1;
     }
 
     // Catat waktu pakan manual untuk mengaktifkan jeda 5 jam & reset penundaan fuzzy
@@ -1144,26 +1223,22 @@ async function dispenseFeed(grams, source = 'Manual', cycles = 3) {
 // ========================================================
 
 /**
- * Mengambil laju kalibrasi keluar pakan (gram per detik)
+ * Skala konversi internal tetap (10 unit = 1 detik bukaan servo)
  */
 function getFeederGramPerSec() {
-  const rate = parseFloat(appState.feederGramPerSec);
-  return (!isNaN(rate) && rate >= 0.5 && rate <= 100) ? rate : 10;
+  return 10;
 }
 
 /**
- * Menghitung durasi bukaan servo (detik) dari takaran gram berdasarkan kalibrasi alat
+ * Menghitung durasi bukaan servo (detik) dari nilai jadwal/porsi
  */
-function calcFeedDurationSec(grams, rateOverride) {
+function calcFeedDurationSec(grams) {
   const g = Math.max(1, parseFloat(grams) || 25);
-  const rate = (rateOverride && !isNaN(rateOverride) && rateOverride >= 0.5)
-    ? rateOverride
-    : getFeederGramPerSec();
-  return parseFloat((g / rate).toFixed(2));
+  return parseFloat((g / 10).toFixed(2));
 }
 
 /**
- * Konversi takaran gram ke format durasi waktu aktuator servo (detik)
+ * Format durasi bukaan servo (detik)
  */
 function formatFeedDuration(grams) {
   const sec = calcFeedDurationSec(grams);
@@ -1171,21 +1246,113 @@ function formatFeedDuration(grams) {
 }
 
 /**
- * Menyelaraskan teks opsi dropdown Tambah Jadwal sesuai kalibrasi gram/detik aktif
+ * Menyelaraskan teks opsi dropdown Tambah Jadwal dalam satuan detik
  */
 function updateScheduleDurationLabels() {
   if (!newScheduleGrams) return;
   Array.from(newScheduleGrams.options).forEach(opt => {
     const g = parseInt(opt.value, 10);
     if (!isNaN(g) && g > 0) {
-      opt.textContent = `${g} gram (${formatFeedDuration(g)})`;
+      opt.textContent = formatFeedDuration(g);
     }
   });
 }
 
 let editingScheduleId = null;
 
+function getSchedulePeriodLabel(timeStr) {
+  const hour = parseInt((timeStr || '12:00').split(':')[0], 10);
+  if (hour >= 4 && hour < 11) return 'Pagi';
+  if (hour >= 11 && hour < 15) return 'Siang';
+  if (hour >= 15 && hour < 19) return 'Sore';
+  return 'Malam';
+}
+
+function getMinutesUntilTime(timeStr, nowDate) {
+  const parts = (timeStr || '00:00').split(':');
+  const targetH = parseInt(parts[0], 10) || 0;
+  const targetM = parseInt(parts[1], 10) || 0;
+  const nowTotal = nowDate.getHours() * 60 + nowDate.getMinutes();
+  const targetTotal = targetH * 60 + targetM;
+  return targetTotal - nowTotal;
+}
+
+function formatAlarmCountdown(diffMins) {
+  const mins = diffMins < 0 ? diffMins + 24 * 60 : diffMins;
+  if (mins === 0) return 'sekarang';
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h > 0 && m > 0) return `${h} jam ${m} mnt`;
+  if (h > 0) return `${h} jam`;
+  return `${m} mnt`;
+}
+
+function renderScheduleAlarmSummary(nowDate = new Date()) {
+  if (!scheduleAlarmSummaryEl) return;
+
+  const todayLabel = nowDate.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short' });
+  const totalCount = Array.isArray(appState.schedules) ? appState.schedules.length : 0;
+  const activeSchedules = Array.isArray(appState.schedules)
+    ? [...appState.schedules].filter(s => s && s.enabled).sort((a, b) => a.time.localeCompare(b.time))
+    : [];
+
+  if (totalCount === 0 || activeSchedules.length === 0) {
+    scheduleAlarmSummaryEl.innerHTML = `
+      <div class="schedule-alarm-banner-left">
+        <span class="schedule-alarm-icon" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+          </svg>
+        </span>
+        <div>
+          <div class="schedule-alarm-title">Jadwal Pakan Hari Ini &bull; ${todayLabel}</div>
+          <div class="schedule-alarm-sub">Tidak ada alarm pakan aktif. Aktifkan atau tambah jadwal baru.</div>
+        </div>
+      </div>
+      <span class="schedule-alarm-pill">0 / ${totalCount} aktif</span>
+    `;
+    return;
+  }
+
+  const currentHM = nowDate.toTimeString().substring(0, 5);
+  const remainingToday = activeSchedules.filter(s => s.time >= currentHM);
+  const nextSchedule = remainingToday[0] || activeSchedules[0];
+  const isToday = remainingToday.length > 0;
+  const diffMins = getMinutesUntilTime(nextSchedule.time, nowDate);
+  const countdownText = formatAlarmCountdown(diffMins);
+  const fuzzyPlan = getFuzzyFeedPlan(appState.sugenoScore);
+  const nextFuzzyUnits = calcFuzzyDispenseUnits(nextSchedule.grams, fuzzyPlan);
+  const subText = isToday
+    ? (diffMins === 0
+        ? `Alarm berbunyi sekarang (${nextSchedule.time} • Fuzzy: ${formatFeedDuration(nextFuzzyUnits)})`
+        : `Alarm berikutnya dalam ${countdownText} (${nextSchedule.time} • Fuzzy: ${formatFeedDuration(nextFuzzyUnits)})`)
+    : `Semua jadwal hari ini selesai • Berikutnya ${nextSchedule.time} besok (Fuzzy: ${formatFeedDuration(nextFuzzyUnits)})`;
+
+  scheduleAlarmSummaryEl.innerHTML = `
+    <div class="schedule-alarm-banner-left">
+      <span class="schedule-alarm-icon" aria-hidden="true">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="13" r="8"></circle>
+          <path d="M12 9v4l2 2"></path>
+          <path d="M5 3 2 6"></path>
+          <path d="m22 6-3-3"></path>
+        </svg>
+      </span>
+      <div>
+        <div class="schedule-alarm-title">Jadwal Pakan Hari Ini &bull; ${todayLabel}</div>
+        <div class="schedule-alarm-sub">${subText}</div>
+      </div>
+    </div>
+    <span class="schedule-alarm-pill">${activeSchedules.length} aktif &bull; ${remainingToday.length} tersisa</span>
+  `;
+}
+
 function renderSchedules() {
+  const now = new Date();
+  const currentHM = now.toTimeString().substring(0, 5);
+  renderScheduleAlarmSummary(now);
+
   scheduleListContainer.innerHTML = '';
 
   if (appState.schedules.length === 0) {
@@ -1196,50 +1363,29 @@ function renderSchedules() {
   // Urutkan jadwal berdasarkan jam
   appState.schedules.sort((a, b) => a.time.localeCompare(b.time));
 
+  const nextTodayItem = appState.schedules.find(s => s.enabled && s.time >= currentHM) || null;
+  const fuzzyScore = (appState.sugenoScore !== null && appState.sugenoScore !== undefined && !isNaN(appState.sugenoScore))
+    ? parseFloat(appState.sugenoScore) : 0.88;
+  const fuzzyPlan = getFuzzyFeedPlan(fuzzyScore);
+
   appState.schedules.forEach(item => {
     // Pastikan takaran pakan selalu bilangan bulat yang aman
     item.grams = Math.max(5, Math.round(parseFloat(item.grams) || 25));
 
     const isEditing = (editingScheduleId === item.id);
     const itemEl = document.createElement('div');
-    itemEl.className = `schedule-item ${item.enabled ? '' : 'disabled'}`;
-    itemEl.innerHTML = `
-      <div class="schedule-left">
-        <span class="schedule-time">${item.time}</span>
-        <span class="schedule-grams">Durasi: <strong>${formatFeedDuration(item.grams)}</strong></span>
-      </div>
-      <div class="schedule-actions">
-        <label class="switch" title="${item.enabled ? 'Nonaktifkan' : 'Aktifkan'}">
-          <input type="checkbox" ${item.enabled ? 'checked' : ''} data-id="${item.id}" class="schedule-toggle">
-          <span class="slider"></span>
-        </label>
-        <button class="btn-icon-danger btn-delete-schedule" data-id="${item.id}" title="Hapus Jadwal">✕</button>
-      </div>
-    `;
 
     if (isEditing) {
       itemEl.className = 'schedule-item editing';
       itemEl.innerHTML = `
         <div class="schedule-edit-form">
           <div class="schedule-edit-title">
-            <span>Edit Jam &amp; Durasi Pakan</span>
+            <span>Edit Jam Jadwal</span>
           </div>
           <div class="schedule-edit-inputs">
             <div class="schedule-edit-field">
               <label for="editScheduleTime_${item.id}">Jam Pakan:</label>
               <input type="time" id="editScheduleTime_${item.id}" class="edit-schedule-time" value="${item.time}">
-            </div>
-            <div class="schedule-edit-field">
-              <label for="editScheduleGrams_${item.id}">Durasi Katup Servo:</label>
-              <select id="editScheduleGrams_${item.id}" class="edit-schedule-grams schedule-grams-select">
-                <option value="5" ${item.grams === 5 ? 'selected' : ''}>5 gram (${formatFeedDuration(5)})</option>
-                <option value="9" ${item.grams === 9 ? 'selected' : ''}>9 gram (${formatFeedDuration(9)})</option>
-                <option value="10" ${item.grams === 10 ? 'selected' : ''}>10 gram (${formatFeedDuration(10)})</option>
-                <option value="25" ${item.grams === 25 ? 'selected' : ''}>25 gram (${formatFeedDuration(25)})</option>
-                <option value="50" ${item.grams === 50 ? 'selected' : ''}>50 gram (${formatFeedDuration(50)})</option>
-                <option value="100" ${item.grams === 100 ? 'selected' : ''}>100 gram (${formatFeedDuration(100)})</option>
-                ${![5, 9, 10, 25, 50, 100].includes(item.grams) ? `<option value="${item.grams}" selected>${item.grams} gram (${formatFeedDuration(item.grams)})</option>` : ''}
-              </select>
             </div>
           </div>
           <div class="schedule-edit-actions">
@@ -1249,19 +1395,48 @@ function renderSchedules() {
         </div>
       `;
     } else {
-      itemEl.className = `schedule-item ${item.enabled ? '' : 'disabled'}`;
+      const periodLabel = getSchedulePeriodLabel(item.time);
+      const diffMins = getMinutesUntilTime(item.time, now);
+      const isNext = nextTodayItem && nextTodayItem.id === item.id;
+      const isPassed = item.enabled && diffMins < 0;
+
+      let statusBadgeHtml = '';
+      if (!item.enabled) {
+        statusBadgeHtml = '<span class="schedule-today-badge badge-inactive">Nonaktif</span>';
+      } else if (diffMins === 0) {
+        statusBadgeHtml = '<span class="schedule-today-badge badge-next">Berjalan Sekarang</span>';
+      } else if (isNext) {
+        statusBadgeHtml = `<span class="schedule-today-badge badge-next">Berikutnya &bull; ${formatAlarmCountdown(diffMins)}</span>`;
+      } else if (diffMins > 0) {
+        statusBadgeHtml = `<span class="schedule-today-badge badge-upcoming">Hari Ini &bull; ${formatAlarmCountdown(diffMins)}</span>`;
+      } else {
+        statusBadgeHtml = '<span class="schedule-today-badge badge-passed">Sudah Lewat</span>';
+      }
+
+      const fuzzyAdjustedUnits = calcFuzzyDispenseUnits(item.grams, fuzzyPlan);
+      const fuzzyInfoText = item.enabled
+        ? `Pengeluaran Pakan Fuzzy: <strong>${formatFeedDuration(fuzzyAdjustedUnits)}</strong> (${fuzzyPlan.cycles} siklus)`
+        : 'Alarm dijeda';
+
+      itemEl.className = `schedule-item ${item.enabled ? (isNext ? 'alarm-next' : (isPassed ? 'alarm-passed' : '')) : 'disabled'}`;
       itemEl.innerHTML = `
-        <div class="schedule-left">
-          <span class="schedule-time-wrap">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="9"></circle>
-              <polyline points="12 7 12 12 15 14"></polyline>
-            </svg>
-            <span class="schedule-time">${item.time}</span>
-          </span>
-          <span class="schedule-grams" data-id="${item.id}" title="Durasi servo ${formatFeedDuration(item.grams)} — klik untuk edit">
-            <strong>${item.grams} gram</strong>
-          </span>
+        <div class="schedule-alarm-main">
+          <div class="schedule-alarm-top">
+            <span class="schedule-time-wrap">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="13" r="8"></circle>
+                <path d="M12 9v4l2 2"></path>
+                <path d="M5 3 2 6"></path>
+                <path d="m22 6-3-3"></path>
+              </svg>
+              <span class="schedule-time alarm-clock">${item.time}</span>
+            </span>
+            <span class="schedule-period-tag">${periodLabel}</span>
+            ${statusBadgeHtml}
+          </div>
+          <div class="schedule-alarm-meta">
+            <span class="schedule-fuzzy-note">${fuzzyInfoText}</span>
+          </div>
         </div>
         <div class="schedule-actions">
           <span class="schedule-status-label ${item.enabled ? '' : 'inactive'}">${item.enabled ? 'Aktif' : 'Nonaktif'}</span>
@@ -1269,7 +1444,7 @@ function renderSchedules() {
             <input type="checkbox" ${item.enabled ? 'checked' : ''} data-id="${item.id}" class="schedule-toggle">
             <span class="slider"></span>
           </label>
-          <button type="button" class="btn-schedule-subtle btn-edit-schedule" data-id="${item.id}" title="Edit Jam &amp; Takaran" aria-label="Edit jadwal">
+          <button type="button" class="btn-schedule-subtle btn-edit-schedule" data-id="${item.id}" title="Edit Jam Jadwal" aria-label="Edit jadwal">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 20h9"></path>
               <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
@@ -1314,27 +1489,25 @@ function renderSchedules() {
       if (!targetItem) return;
 
       const timeInput = document.getElementById(`editScheduleTime_${id}`);
-      const gramsSelect = document.getElementById(`editScheduleGrams_${id}`);
-      if (!timeInput || !gramsSelect) return;
+      if (!timeInput) return;
 
       const newTime = timeInput.value;
-      const newGrams = parseInt(gramsSelect.value, 10);
 
-      if (!newTime || isNaN(newGrams) || newGrams <= 0) {
-        alert('Harap pilih jam dan durasi pakan yang valid!');
+      if (!newTime) {
+        alert('Harap pilih jam pakan yang valid!');
         return;
       }
 
       // Cek bentrok jam dengan jadwal lain
       const clash = appState.schedules.find(s => s.id !== id && s.time === newTime);
       if (clash) {
-        if (!confirm(`Sudah ada jadwal lain pada jam ${newTime} (${formatFeedDuration(clash.grams)}).\nApakah Anda ingin tetap menyimpan perubahan jam ini?`)) {
+        if (!confirm(`Sudah ada jadwal lain pada jam ${newTime}.\nApakah Anda ingin tetap menyimpan perubahan jam ini?`)) {
           return;
         }
       }
 
       targetItem.time = newTime;
-      targetItem.grams = newGrams;
+      targetItem.grams = Math.max(25, Math.round(parseFloat(targetItem.grams) || 25));
       editingScheduleId = null;
 
       saveState();
@@ -1427,15 +1600,21 @@ function updateNextScheduleBadge() {
   // Urutkan jadwal aktif berdasarkan urutan jam
   const sortedActive = [...activeSchedules].sort((a, b) => a.time.localeCompare(b.time));
   const upcoming = sortedActive.find(s => s.time > currentHM);
+  const fuzzyPlan = getFuzzyFeedPlan(appState.sugenoScore);
   if (upcoming) {
-    nextFeedScheduleBadgeEl.textContent = `${upcoming.time} (${formatFeedDuration(upcoming.grams)})`;
+    const fuzzyUnits = calcFuzzyDispenseUnits(upcoming.grams, fuzzyPlan);
+    nextFeedScheduleBadgeEl.textContent = `${upcoming.time} (Fuzzy: ${formatFeedDuration(fuzzyUnits)})`;
   } else {
     // Lewat semua hari ini, tampilkan jadwal yang paling awal besok
-    nextFeedScheduleBadgeEl.textContent = `${sortedActive[0].time} (${formatFeedDuration(sortedActive[0].grams)} - Besok)`;
+    const fuzzyUnits = calcFuzzyDispenseUnits(sortedActive[0].grams, fuzzyPlan);
+    nextFeedScheduleBadgeEl.textContent = `${sortedActive[0].time} (Fuzzy: ${formatFeedDuration(fuzzyUnits)} - Besok)`;
   }
 
   if (typeof renderWaterTextSummary === 'function') {
     renderWaterTextSummary();
+  }
+  if (typeof renderFeedMetrics === 'function') {
+    renderFeedMetrics();
   }
 }
 
@@ -1447,16 +1626,25 @@ const MAX_FUZZY_DELAY_MS = 24 * 60 * 60 * 1000; // Batas maksimal tunda pakan 24
 function getFuzzyFeedPlan(score) {
   const s = (score !== null && score !== undefined && !isNaN(score)) ? parseFloat(score) : 0.88;
   if (s >= 0.75) {
-    return { cycles: 3, ratio: 1.0, label: 'Porsi Penuh 100%', delayed: false, isFailsafe: false };
+    return { cycles: 3, ratio: 1.2, label: 'Porsi Penuh 120%', delayed: false, isFailsafe: false };
   }
   if (s >= 0.50) {
-    return { cycles: 2, ratio: 2 / 3, label: 'Porsi Sedang ~66%', delayed: false, isFailsafe: false };
+    return { cycles: 2, ratio: 0.9, label: 'Porsi Optimal ~90%', delayed: false, isFailsafe: false };
   }
   if (s >= 0.35) {
-    return { cycles: 1, ratio: 1 / 3, label: 'Porsi Ringan ~33%', delayed: false, isFailsafe: false };
+    return { cycles: 2, ratio: 0.65, label: 'Waspada Air ~65%', delayed: false, isFailsafe: false };
   }
 
-  return { cycles: 1, ratio: 1 / 3, label: 'Waspada Kritis (Porsi Minimal ~33%)', delayed: false, isFailsafe: false };
+  return { cycles: 1, ratio: 0.55, label: 'Waspada Kritis (Porsi Minimal ~55%)', delayed: false, isFailsafe: false };
+}
+
+/**
+ * Menghitung durasi/unit pengeluaran pakan hasil Fuzzy Sugeno dengan sedikit tambahan durasi aman
+ */
+function calcFuzzyDispenseUnits(baseUnits, plan) {
+  const base = Math.max(25, Math.round(parseFloat(baseUnits) || 25));
+  const p = plan || getFuzzyFeedPlan(appState.sugenoScore);
+  return Math.max(12, Math.round(base * p.ratio));
 }
 
 /**
@@ -1467,13 +1655,13 @@ function resolveFuzzyDecisionText(score, temp, minT, maxT, foodPct) {
   if (foodPct !== undefined && foodPct <= 7) {
     return 'Pakan Habis / Kritis (Proteksi Katup)';
   }
-  if (score >= 0.75) return 'Sangat Layak (Porsi Penuh 100%)';
-  if (score >= 0.50) return 'Cukup Layak (Porsi Sedang ~66%)';
-  if (score >= 0.35) return 'Waspada Air (Porsi Ringan ~33%)';
-  if (failsafeDue) return 'Failsafe Darurat (Porsi Minimal ~33%)';
-  if (temp > maxT) return 'Waspada Kritis (~33%): Suhu Air Terlalu Hangat';
-  if (temp < minT) return 'Waspada Kritis (~33%): Suhu Air Terlalu Dingin';
-  return 'Waspada Kritis (~33%): Air Kolam Sedang Keruh';
+  if (score >= 0.75) return 'Sangat Layak (Porsi Penuh 120%)';
+  if (score >= 0.50) return 'Cukup Layak (Porsi Optimal ~90%)';
+  if (score >= 0.35) return 'Waspada Air (~65%)';
+  if (failsafeDue) return 'Failsafe Darurat (Porsi Minimal ~55%)';
+  if (temp > maxT) return 'Waspada Kritis (~55%): Suhu Air Terlalu Hangat';
+  if (temp < minT) return 'Waspada Kritis (~55%): Suhu Air Terlalu Dingin';
+  return 'Waspada Kritis (~55%): Air Kolam Sedang Keruh';
 }
 
 /**
@@ -1500,8 +1688,8 @@ function checkScheduledFeed(nowDate) {
       return;
     }
 
-    const adjustedGrams = Math.max(5, Math.round(matchSchedule.grams * plan.ratio));
-    console.log(`Menjalankan jadwal pakan otomatis jam ${currentHM}: ${adjustedGrams} gram (${plan.label}, ${plan.cycles} siklus).`);
+    const adjustedGrams = calcFuzzyDispenseUnits(matchSchedule.grams, plan);
+    console.log(`Menjalankan jadwal pakan otomatis jam ${currentHM}: ${formatFeedDuration(adjustedGrams)} (${plan.label}, ${plan.cycles} siklus).`);
     dispenseFeed(adjustedGrams, `Jadwal Jam ${currentHM} (${plan.label})`, plan.cycles);
   }
 }
@@ -1603,13 +1791,11 @@ function renderWaterTextSummary() {
   if (waterUltrasonicSummaryText) {
     const dist = (appState.foodDistanceCm !== null && appState.foodDistanceCm !== undefined && !isNaN(appState.foodDistanceCm)) ? parseFloat(appState.foodDistanceCm) : 3.3;
     const pct = (appState.foodLevelPercent !== null && appState.foodLevelPercent !== undefined && !isNaN(appState.foodLevelPercent)) ? parseFloat(appState.foodLevelPercent) : 85;
-    const cap = appState.storageCapacity || 360;
-    const g = Math.round((pct / 100) * cap);
     let note = 'Stok Pakan Siap & Aman';
     let noteClass = 'kp-safe';
     if (pct <= 7) { note = 'Stok Pakan Kritis / Habis'; noteClass = 'kp-alert'; }
     else if (pct <= 30) { note = 'Stok Pakan Menipis'; noteClass = 'kp-warn'; }
-    waterUltrasonicSummaryText.innerHTML = `<span class="kp-value">${dist.toFixed(1)} cm <small>(${Math.round(pct)}% &bull; ~${g} / ${cap} gr)</small></span><span class="kp-note ${noteClass}">${note}</span>`;
+    waterUltrasonicSummaryText.innerHTML = `<span class="kp-value">${dist.toFixed(1)} cm <small>(${Math.round(pct)}%)</small></span><span class="kp-note ${noteClass}">${note}</span>`;
   }
 
   if (waterFuzzySummaryText) {
@@ -1638,9 +1824,9 @@ function renderWaterTextSummary() {
       if (foodPct <= 7) {
         waterFuzzyNextFeedText.innerHTML = `<span class="kp-value">${nextTimeLabel} &bull; Ditunda</span><span class="kp-note kp-alert">Stok pakan habis/kritis (${Math.round(foodPct)}%) — proteksi katup aktif</span>`;
       } else {
-        const adjustedGrams = Math.max(5, Math.round(nextSchedule.grams * plan.ratio));
+        const adjustedGrams = calcFuzzyDispenseUnits(nextSchedule.grams, plan);
         const noteClass = score < 0.35 ? 'kp-alert' : (plan.ratio >= 1 ? 'kp-safe' : 'kp-warn');
-        waterFuzzyNextFeedText.innerHTML = `<span class="kp-value">${nextTimeLabel} &bull; ${adjustedGrams} gr <small>(jadwal ${nextSchedule.grams} gr)</small></span><span class="kp-note ${noteClass}">${plan.label} (${plan.cycles} siklus servo)</span>`;
+        waterFuzzyNextFeedText.innerHTML = `<span class="kp-value">${nextTimeLabel} &bull; ${formatFeedDuration(adjustedGrams)}</span><span class="kp-note ${noteClass}">${plan.label} (${plan.cycles} siklus servo)</span>`;
       }
     }
   }
@@ -1845,20 +2031,25 @@ function startSensorMonitoring() {
           ensureTodayFeedState();
           const todayKey = getTodayDateKey();
           const isRemoteSameDay = !data.feed_date || data.feed_date === todayKey;
-          if (isRemoteSameDay && data.feed_today !== undefined && !isNaN(data.feed_today)) {
-            appState.feedToday = Math.max(appState.feedToday || 0, Number(data.feed_today));
-          }
-          if (isRemoteSameDay && data.feed_count_today !== undefined && !isNaN(data.feed_count_today)) {
-            appState.feedCountToday = Math.max(appState.feedCountToday || 0, Number(data.feed_count_today));
+          if (Date.now() - lastFeedResetAt > 6000) {
+            if (isRemoteSameDay && data.feed_today !== undefined && !isNaN(data.feed_today)) {
+              appState.feedToday = Math.max(appState.feedToday || 0, Number(data.feed_today));
+            }
+            if (isRemoteSameDay && data.feed_count_today !== undefined && !isNaN(data.feed_count_today)) {
+              appState.feedCountToday = Math.max(appState.feedCountToday || 0, Number(data.feed_count_today));
+            }
           }
           if (data.sugenoScore !== undefined && data.sugenoScore !== null) {
             appState.sugenoScore = parseFloat(data.sugenoScore);
           }
-          if (Array.isArray(data.schedules) && data.schedules.length > 0 && (Date.now() - lastScheduleLocalEditAt > 6000)) {
-            appState.schedules = data.schedules;
-            renderSchedules();
-            updateNextScheduleBadge();
-            renderFeedChart();
+          if (data.schedules && (Date.now() - lastScheduleLocalEditAt > 6000)) {
+            const cleanedRemote = sanitizeSchedulesList(data.schedules);
+            if (cleanedRemote.length > 0) {
+              appState.schedules = cleanedRemote;
+              renderSchedules();
+              updateNextScheduleBadge();
+              renderFeedChart();
+            }
           }
           computeDailyFeedTarget();
 
@@ -2124,6 +2315,14 @@ function initEventListeners() {
     });
   }
 
+  if (btnResetFeedToday) {
+    btnResetFeedToday.addEventListener('click', () => {
+      if (confirm('Reset hitungan Pakan Hari Ini kembali ke 0 kali?')) {
+        resetFeedTodayCount();
+      }
+    });
+  }
+
   // Tombol Isi Ulang Tabung Pakan (Opsional jika tombol tersedia)
   if (btnRefill) {
     btnRefill.addEventListener('click', () => {
@@ -2145,18 +2344,17 @@ function initEventListeners() {
   // Simpan Jadwal Baru
   btnSaveSchedule.addEventListener('click', () => {
     const time = newScheduleTime.value;
-    const grams = parseInt(newScheduleGrams.value, 10);
+    const grams = 25; // Durasi dasar otomatis dikelola oleh Fuzzy Sugeno
 
-    if (!time || isNaN(grams) || grams <= 0) {
-      alert('Harap pilih jam dan durasi pakan yang valid!');
+    if (!time) {
+      alert('Harap pilih jam pakan yang valid!');
       return;
     }
 
     // Cek apakah jadwal pada jam ini sudah ada sebelumnya
     const existing = appState.schedules.find(s => s.time === time);
     if (existing) {
-      if (confirm(`Jadwal untuk jam ${time} sudah terdaftar dengan durasi ${formatFeedDuration(existing.grams)}.\nApakah Anda ingin memperbarui durasinya menjadi ${formatFeedDuration(grams)}?`)) {
-        existing.grams = grams;
+      if (confirm(`Jadwal untuk jam ${time} sudah terdaftar.\nApakah Anda ingin mengaktifkannya kembali?`)) {
         existing.enabled = true;
         saveState();
         renderSchedules();
@@ -2215,12 +2413,6 @@ function initEventListeners() {
   btnTestConnection.addEventListener('click', testArduinoConnection);
   if (btnTestFirebase) {
     btnTestFirebase.addEventListener('click', testFirebaseConnection);
-  }
-  if (feederGramPerSecInput) {
-    feederGramPerSecInput.addEventListener('input', updateCalibrationPreviewHint);
-  }
-  if (btnTestFeederCalibration) {
-    btnTestFeederCalibration.addEventListener('click', runFeederCalibrationTest);
   }
 
   // Modal Panduan Pemasangan IoT
@@ -2420,80 +2612,11 @@ function openSettingsModal() {
   if (testFirebaseResult) testFirebaseResult.style.display = 'none';
 
   arduinoIpInput.value = appState.arduinoIp || 'http://192.168.1.50';
-  feedApiUrlInput.value = appState.feedApiUrl || 'http://192.168.1.50/feed?gram=';
+  feedApiUrlInput.value = appState.feedApiUrl || 'http://192.168.1.50/feed?duration_sec=';
   refreshIntervalInput.value = appState.refreshInterval || 3;
   testConnectionResult.style.display = 'none';
 
-  if (feederGramPerSecInput) {
-    feederGramPerSecInput.value = getFeederGramPerSec();
-    updateCalibrationPreviewHint();
-  }
-  if (testCalibrationResult) testCalibrationResult.style.display = 'none';
-
   settingsModal.style.display = 'flex';
-}
-
-function updateCalibrationPreviewHint() {
-  if (!calibrationPreviewHint || !feederGramPerSecInput) return;
-  const val = parseFloat(feederGramPerSecInput.value);
-  const rate = (!isNaN(val) && val >= 0.5 && val <= 100) ? val : getFeederGramPerSec();
-  const sampleSec = calcFeedDurationSec(25, rate).toString().replace('.', ',');
-  calibrationPreviewHint.textContent = `Saat ini: 25 gram = ${sampleSec} detik bukaan servo (${rate.toString().replace('.', ',')} g/detik).`;
-}
-
-async function runFeederCalibrationTest() {
-  if (!testCalibrationResult) return;
-  testCalibrationResult.style.display = 'block';
-  testCalibrationResult.style.backgroundColor = 'var(--bg-subtle)';
-  testCalibrationResult.style.border = '1px solid var(--border)';
-  testCalibrationResult.style.color = 'var(--text-main)';
-  testCalibrationResult.textContent = 'Mengirim perintah uji buka servo 1 detik (1 siklus) ke ESP32...';
-
-  if (btnTestFeederCalibration) btnTestFeederCalibration.disabled = true;
-
-  try {
-    const useHw = modeHwRadio && modeHwRadio.checked;
-    if (useHw) {
-      const ip = (arduinoIpInput && arduinoIpInput.value.trim().replace(/\/$/, '')) || appState.arduinoIp;
-      if (!ip) throw new Error('Alamat IP ESP32 belum diisi.');
-      const res = await fetch(`${ip}/feed?duration_ms=1000&duration_sec=1&servo_cycles=1`, { method: 'GET', mode: 'cors' });
-      if (!res.ok) throw new Error(`HTTP Status ${res.status}`);
-    } else {
-      if (!espIsLive) {
-        const offlineMsg = espConnectionState === 'checking'
-          ? 'Sedang memeriksa heartbeat ESP32. Tunggu status ESP32 Online dulu agar perintah kalibrasi tidak tertinggal di Firebase.'
-          : 'ESP32 sedang Offline! Uji kalibrasi dibatalkan agar perintah buka servo tidak tertahan di Firebase dan memicu pakan hantu saat alat dinyalakan.';
-        throw new Error(offlineMsg);
-      }
-      const directUrl = `${FIREBASE_CONFIG.databaseURL}/pond/control.json?auth=${FIREBASE_CONFIG.apiKey}`;
-      const res = await fetch(directUrl, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          trigger_feed: true,
-          dispense_gram: 0,
-          duration_sec: 1,
-          duration_ms: 1000,
-          servo_cycles: 1,
-          source: 'Kalibrasi 1 Detik',
-          requested_at: new Date().toISOString()
-        })
-      });
-      if (!res.ok) throw new Error(`Firebase HTTP ${res.status}`);
-    }
-
-    testCalibrationResult.style.backgroundColor = 'var(--primary-soft)';
-    testCalibrationResult.style.borderColor = 'var(--primary)';
-    testCalibrationResult.style.color = 'var(--text-main)';
-    testCalibrationResult.textContent = 'Perintah uji buka 1 detik (1 siklus) terkirim! Timbang pakan yang jatuh, masukkan hasilnya ke kolom di atas, lalu klik Simpan Perubahan.';
-  } catch (err) {
-    testCalibrationResult.style.backgroundColor = 'var(--bg-subtle)';
-    testCalibrationResult.style.borderColor = 'var(--text-main)';
-    testCalibrationResult.style.color = 'var(--text-main)';
-    testCalibrationResult.textContent = `Gagal menjalankan uji kalibrasi: ${err.message}. Pastikan ESP32 menyala & terhubung.`;
-  } finally {
-    if (btnTestFeederCalibration) btnTestFeederCalibration.disabled = false;
-  }
 }
 
 function closeSettingsModal() {
@@ -2512,13 +2635,6 @@ function saveSettingsModal() {
   }
   if (fbRefreshIntervalInput) {
     appState.fbRefreshInterval = parseInt(fbRefreshIntervalInput.value) || 3;
-  }
-
-  if (feederGramPerSecInput) {
-    const parsedRate = parseFloat(feederGramPerSecInput.value);
-    if (!isNaN(parsedRate) && parsedRate >= 0.5 && parsedRate <= 100) {
-      appState.feederGramPerSec = parseFloat(parsedRate.toFixed(2));
-    }
   }
 
   appState.arduinoIp = arduinoIpInput.value.trim().replace(/\/$/, '');
@@ -3142,62 +3258,68 @@ function initFeedChartTabs() {
 function renderFeedChart() {
   if (!chartFeedTodayVal) return;
 
-  const todayGrams = Math.max(0, appState.feedToday || 0);
-  const targetGrams = Math.max(10, appState.feedTarget || 200);
-  const rate = getFeederGramPerSec();
-  const todaySeconds = (todayGrams / rate).toFixed(1).replace('.0', '').replace('.', ',');
-  const targetSeconds = (targetGrams / rate).toFixed(1).replace('.0', '').replace('.', ',');
+  const todayCount = Math.max(0, Number(appState.feedCountToday) || 0);
+  const targetCount = computeDailyFeedCountTarget();
+  const percent = targetCount > 0
+    ? Math.min(100, Math.round((todayCount / targetCount) * 100))
+    : (todayCount > 0 ? 100 : 0);
+  const remainingCount = Math.max(0, targetCount - todayCount);
 
-  const percent = Math.min(100, Math.round((todayGrams / targetGrams) * 100));
-  const remainingGrams = Math.max(0, targetGrams - todayGrams);
-  const remainingSeconds = (remainingGrams / rate).toFixed(1).replace('.0', '').replace('.', ',');
-
-  // Update Statistik Angka & Badge Target
-  if (chartFeedTodayVal) chartFeedTodayVal.textContent = `${todaySeconds} detik`;
-  if (chartFeedTodayGram) chartFeedTodayGram.textContent = `(~${todayGrams} gram)`;
-  if (chartFeedTargetVal) chartFeedTargetVal.textContent = `${targetSeconds} detik`;
-  if (chartFeedTargetGram) chartFeedTargetGram.textContent = `(~${targetGrams} gram)`;
+  // Update Statistik Angka & Badge Target (dalam berapa kali pakan keluar)
+  if (chartFeedTodayVal) chartFeedTodayVal.textContent = `${todayCount} kali`;
+  if (chartFeedTodayGram) chartFeedTodayGram.textContent = '';
+  if (chartFeedTargetVal) chartFeedTargetVal.textContent = `${targetCount} kali`;
+  if (chartFeedTargetGram) chartFeedTargetGram.textContent = '';
   if (chartFeedPercentVal) chartFeedPercentVal.textContent = `${percent}%`;
   if (chartFeedRemainingVal) {
-    chartFeedRemainingVal.textContent = remainingGrams > 0 ? `Sisa: ${remainingSeconds} detik` : 'Target Tercapai';
+    chartFeedRemainingVal.textContent = remainingCount > 0 ? `Sisa: ${remainingCount} kali` : 'Target Tercapai';
   }
   if (feedChartTargetBadgeEl) {
-    feedChartTargetBadgeEl.textContent = `Target harian: ${targetGrams} gram`;
+    feedChartTargetBadgeEl.textContent = `Target harian: ${targetCount} kali`;
   }
   if (feedChartTotalSummaryEl) {
-    feedChartTotalSummaryEl.textContent = `${todayGrams} gram (${percent}%)`;
+    feedChartTotalSummaryEl.textContent = `${todayCount} kali (${percent}%)`;
   }
 
   // Render Diagram Batang Sesi (Horizontal Minimalis)
   if (feedBarsContainer) {
     feedBarsContainer.innerHTML = '';
 
+    const now = new Date();
+    const currentHM = now.toTimeString().substring(0, 5);
     const sessions = [];
+
     if (Array.isArray(appState.schedules)) {
       appState.schedules.forEach((sch) => {
-        let label = 'Jadwal';
-        const hour = parseInt((sch.time || '12:00').split(':')[0], 10);
-        if (hour < 11) {
-          label = 'Pagi';
-        } else if (hour < 15) {
-          label = 'Siang';
+        const label = getSchedulePeriodLabel(sch.time);
+        let sessionCount = 0;
+        let valueLabel = '0 kali';
+        if (!sch.enabled) {
+          valueLabel = 'Nonaktif';
+        } else if (sch.time <= currentHM && todayCount > 0) {
+          sessionCount = 1;
+          valueLabel = '1 kali';
+        } else if (sch.time <= currentHM) {
+          valueLabel = '0 kali';
         } else {
-          label = 'Sore';
+          valueLabel = 'Menunggu';
         }
 
         sessions.push({
           label: `${label} (${sch.time})`,
-          grams: sch.grams,
+          count: sessionCount,
+          valueLabel,
           isManual: false
         });
       });
     }
 
-    // Tambahkan sesi manual hanya jika benar-benar pernah diberikan secara manual hari ini
-    if ((appState.feedManualToday || 0) > 0) {
+    const manualCount = Math.max(0, Number(appState.feedManualCountToday) || (appState.feedManualToday > 0 ? 1 : 0));
+    if (manualCount > 0) {
       sessions.push({
         label: 'Manual',
-        grams: appState.feedManualToday,
+        count: manualCount,
+        valueLabel: `${manualCount} kali`,
         isManual: true
       });
     }
@@ -3205,10 +3327,12 @@ function renderFeedChart() {
     if (sessions.length === 0) {
       feedBarsContainer.innerHTML = '<p class="section-desc" style="text-align:center; padding:1rem 0;">Belum ada jadwal pakan terdaftar.</p>';
     } else {
-      const maxGrams = Math.max(25, ...sessions.map(s => s.grams));
+      const maxCount = Math.max(1, ...sessions.map(s => s.count));
 
       sessions.forEach(session => {
-        const barPercent = Math.min(100, Math.max(14, Math.round((session.grams / maxGrams) * 86)));
+        const barPercent = session.count > 0
+          ? Math.min(100, Math.max(28, Math.round((session.count / maxCount) * 88)))
+          : 10;
 
         const row = document.createElement('div');
         row.className = 'feed-bar-minimal-row';
@@ -3217,7 +3341,7 @@ function renderFeedChart() {
           <div class="feed-bar-minimal-track">
             <div class="feed-bar-minimal-fill ${session.isManual ? 'is-manual' : ''}" style="width: ${barPercent}%;"></div>
           </div>
-          <span class="feed-bar-minimal-val">${session.grams} gram</span>
+          <span class="feed-bar-minimal-val">${session.valueLabel}</span>
         `;
         feedBarsContainer.appendChild(row);
       });
@@ -3231,12 +3355,12 @@ function renderFeedChart() {
     donutProgressRing.style.strokeDashoffset = offset;
   }
   if (donutPercentText) donutPercentText.textContent = `${percent}%`;
-  if (donutDoneText) donutDoneText.textContent = `${todaySeconds} detik (${todayGrams} gr)`;
-  if (donutRemainText) donutRemainText.textContent = `${remainingSeconds} detik (${remainingGrams} gr)`;
+  if (donutDoneText) donutDoneText.textContent = `${todayCount} kali`;
+  if (donutRemainText) donutRemainText.textContent = `${remainingCount} kali`;
   if (donutStorageText) {
     const cap = appState.storageCapacity || 360;
     const storagePercent = Math.max(0, Math.round((appState.storageRemaining / cap) * 100));
-    donutStorageText.textContent = `${appState.storageRemaining} / ${cap} gr (${storagePercent}%)`;
+    donutStorageText.textContent = `${storagePercent}%`;
   }
 
   // Keterangan Cerdas Rekomendasi

@@ -5844,6 +5844,162 @@ body.dark-theme .schedule-status-label {
   color: var(--text-light);
 }
 
+/* Alarm-style Today Schedule Banner & Detail Cards */
+.schedule-alarm-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.78rem 0.95rem;
+  margin-bottom: 0.85rem;
+  border-radius: 12px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.schedule-alarm-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.schedule-alarm-icon {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  border-radius: 10px;
+  background-color: var(--primary-soft);
+  color: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+body.dark-theme .schedule-alarm-icon {
+  background-color: rgba(84, 198, 200, 0.14);
+  color: #54c6c8;
+}
+
+.schedule-alarm-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1.25;
+}
+
+.schedule-alarm-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 0.12rem;
+}
+
+.schedule-alarm-pill {
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.28rem 0.62rem;
+  border-radius: 999px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.schedule-item.alarm-next {
+  border-color: var(--primary);
+  background-color: rgba(24, 122, 124, 0.05);
+}
+
+body.dark-theme .schedule-item.alarm-next {
+  border-color: rgba(84, 198, 200, 0.55);
+  background-color: rgba(84, 198, 200, 0.08);
+}
+
+.schedule-item.alarm-passed {
+  opacity: 0.78;
+}
+
+.schedule-alarm-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  min-width: 0;
+}
+
+.schedule-alarm-top {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.schedule-time.alarm-clock {
+  font-size: 1.32rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.schedule-period-tag {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.schedule-today-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.16rem 0.52rem;
+  border-radius: 999px;
+}
+
+.schedule-today-badge.badge-next {
+  background-color: rgba(24, 122, 124, 0.14);
+  color: var(--primary);
+}
+
+body.dark-theme .schedule-today-badge.badge-next {
+  background-color: rgba(84, 198, 200, 0.18);
+  color: #54c6c8;
+}
+
+.schedule-today-badge.badge-upcoming {
+  background-color: var(--bg-subtle);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.schedule-today-badge.badge-passed {
+  background-color: rgba(16, 185, 129, 0.12);
+  color: #10b981;
+}
+
+.schedule-today-badge.badge-inactive {
+  background-color: var(--bg-subtle);
+  color: var(--text-light);
+}
+
+.schedule-alarm-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.48rem;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.schedule-meta-sep {
+  opacity: 0.5;
+}
+
+.schedule-fuzzy-note {
+  color: var(--text-muted);
+}
+
 /* Switch Jadwal (Teal bersih) */
 .switch {
   width: 40px;
@@ -5896,6 +6052,29 @@ body.dark-theme .switch .slider {
 .btn-schedule-subtle.btn-delete-schedule:hover {
   background-color: rgba(204, 46, 46, 0.1);
   color: var(--danger);
+}
+
+.btn-card-reset {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.25rem 0.55rem;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.btn-card-reset:hover {
+  background-color: var(--bg-subtle);
+  color: var(--text-main);
+  border-color: var(--border-strong);
 }
 
 /* ---------- KONSUMSI PAKAN (GAYA REFERENSI 1) ---------- */

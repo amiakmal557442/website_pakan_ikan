@@ -325,32 +325,31 @@ void sampleSensors() {
   if (foodLevelPercent <= STOCK_MIN_PERCENT) {
     sugenoDecision = "Pakan Habis / Kritis (Ultrasonik)";
   } else if (sugenoScore >= 0.75f) {
-    sugenoDecision = "Sangat Layak (Porsi Penuh 100%)";
+    sugenoDecision = "Sangat Layak (Porsi Penuh 120%)";
   } else if (sugenoScore >= 0.50f) {
-    sugenoDecision = "Cukup Layak (Porsi Sedang ~66%)";
+    sugenoDecision = "Cukup Layak (Porsi Optimal ~90%)";
   } else if (sugenoScore >= 0.35f) {
-    sugenoDecision = "Waspada Air (Porsi Ringan ~33%)";
+    sugenoDecision = "Waspada Air (~65%)";
   } else if (failsafeActive) {
-    sugenoDecision = "Failsafe Darurat (Porsi Minimal ~33%)";
+    sugenoDecision = "Failsafe Darurat (Porsi Minimal ~55%)";
   } else if (tempForFuzzy > fishTempMax + 2.5f) {
-    sugenoDecision = "Waspada Kritis (~33%): Suhu Air Terlalu Hangat";
+    sugenoDecision = "Waspada Kritis (~55%): Suhu Air Terlalu Hangat";
   } else if (tempForFuzzy < fishTempMin - 2.0f) {
-    sugenoDecision = "Waspada Kritis (~33%): Suhu Air Terlalu Dingin";
+    sugenoDecision = "Waspada Kritis (~55%): Suhu Air Terlalu Dingin";
   } else if (turbForFuzzy > fishTurbidityMax + 15.0f) {
-    sugenoDecision = "Waspada Kritis (~33%): Air Kolam Terlalu Keruh";
+    sugenoDecision = "Waspada Kritis (~55%): Air Kolam Terlalu Keruh";
   } else {
-    sugenoDecision = "Waspada Kritis (~33%): Air Kolam Keruh";
+    sugenoDecision = "Waspada Kritis (~55%): Air Kolam Keruh";
   }
 }
 
 /**
  * Menentukan jumlah siklus gerakan servo (1-3) berdasarkan skor Fuzzy Sugeno
- * 0 = tunda sementara (menunggu kondisi air membaik atau batas failsafe 24 jam)
  */
 uint8_t getFuzzyTargetCycles(float score) {
   if (score >= 0.75f) return SERVO_CYCLES_COUNT; // Porsi penuh (3 siklus)
-  if (score >= 0.50f) return 2;                  // Porsi sedang (2 siklus)
-  if (score >= 0.35f) return 1;                  // Porsi ringan waspada (1 siklus)
+  if (score >= 0.50f) return 2;                  // Porsi optimal (2 siklus)
+  if (score >= 0.35f) return 2;                  // Waspada air (2 siklus)
   return 1;                                      // Tetap ikuti jadwal user dengan porsi minimal (1 siklus)
 }
 
@@ -478,20 +477,28 @@ void updateFeeder(uint32_t now) {
     return;
   }
 
-  const uint16_t baseGrams = webSchedules[matchedIdx].grams > 0 ? webSchedules[matchedIdx].grams : 25;
+  const uint16_t baseGrams = max((uint16_t)25, webSchedules[matchedIdx].grams);
   const uint8_t targetCycles = getFuzzyTargetCycles(sugenoScore);
   const float rate = (feederGramPerSec >= 0.5f) ? feederGramPerSec : 10.0f;
 
   if (targetCycles > 0) {
     fuzzyDelayStartedAt = 0;
-    const float ratio = (float)targetCycles / (float)SERVO_CYCLES_COUNT;
-    const long adjustedGrams = max(5L, lroundf(baseGrams * ratio));
+    float ratio = 0.55f;
+    const char* feedReason = "Jadwal Web + Fuzzy (Porsi Minimal)";
+    if (sugenoScore >= 0.75f) {
+      ratio = 1.20f;
+      feedReason = "Jadwal Web + Fuzzy (Porsi Penuh 120%)";
+    } else if (sugenoScore >= 0.50f) {
+      ratio = 0.90f;
+      feedReason = "Jadwal Web + Fuzzy (Porsi Optimal ~90%)";
+    } else if (sugenoScore >= 0.35f) {
+      ratio = 0.65f;
+      feedReason = "Jadwal Web + Fuzzy (Waspada Air ~65%)";
+    }
+    const long adjustedGrams = max(12L, lroundf(baseGrams * ratio));
     const uint32_t autoDurationMs = (uint32_t)((adjustedGrams / rate) * 1000.0f);
-    const char* feedReason = (targetCycles == SERVO_CYCLES_COUNT)
-      ? "Jadwal Web + Fuzzy (Porsi Penuh)"
-      : (targetCycles == 2 ? "Jadwal Web + Fuzzy (Porsi Sedang)" : "Jadwal Web + Fuzzy (Porsi Ringan)");
-    Serial.printf("[Jadwal %s] Menjalankan pakan %ld g (dari %u g, %u siklus Fuzzy).\n",
-                  currentHM, adjustedGrams, baseGrams, targetCycles);
+    Serial.printf("[Jadwal %s] Menjalankan pakan Fuzzy %ld unit (~%.2f detik, %u siklus).\n",
+                  currentHM, adjustedGrams, autoDurationMs / 1000.0f, targetCycles);
     triggerFeederAction(now, autoDurationMs, feedReason, true, targetCycles);
   } else {
     // Skor < 0.35: tunda sementara, namun pantau durasi agar tidak melebihi batas maksimal puasa (24 jam)
