@@ -33,6 +33,7 @@
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
+#include <time.h>
 
 // ==============================================================================
 // 1. KONFIGURASI PIN HARDWARE
@@ -91,6 +92,8 @@ constexpr float TURBIDITY_ADC_DIRTY = 900.0f;  // 100% keruh (sangat keruh/pekat
 
 constexpr uint32_t FEED_INTERVAL_MS = 5UL * 60UL * 60UL * 1000UL; // Interval jeda pakan manual (5 jam)
 constexpr uint32_t MAX_FEED_DELAY_MS = 24UL * 60UL * 60UL * 1000UL; // Batas maksimal penundaan pakan fuzzy (24 jam) agar ikan tidak kelaparan
+constexpr long     NTP_GMT_OFFSET_SEC = 8L * 3600L; // UTC+8 (WITA). Ubah ke 7L * 3600L untuk WIB atau 9L * 3600L untuk WIT
+constexpr uint8_t  MAX_WEB_SCHEDULES  = 12;
 constexpr uint32_t DEFAULT_SERVO_OPEN_MS  = 2500; // Durasi total bukaan servo default (2.5 detik = 25g)
 constexpr uint8_t  SERVO_CYCLES_COUNT     = 3;    // Jumlah gerakan buka-tutup servo default
 constexpr uint32_t SERVO_MIN_STEP_OPEN_MS = 200UL; // Batas bawah durasi buka per gerakan agar servo sempat mencapai 70°
@@ -137,8 +140,27 @@ uint32_t lastSampleAt  = 0;
 uint32_t lastUploadAt  = 0;
 uint32_t lastCheckTriggerAt = 0;
 uint32_t lastCheckFishProfileAt = 0;
+uint32_t lastCheckSchedulesAt = 0;
 uint32_t wifiLostAt = 0;
 bool     wasWifiConnected = false;
+bool     ntpTimeInitialized = false;
+
+// Jadwal Pakan dari Web Dashboard (otomatis disinkronkan dari Firebase /pond/schedules)
+struct FeedScheduleItem {
+  uint8_t hour;
+  uint8_t minute;
+  uint16_t grams;
+  bool enabled;
+};
+
+FeedScheduleItem webSchedules[MAX_WEB_SCHEDULES] = {
+  { 7,  30, 50, true },
+  { 12, 30, 50, true },
+  { 17,  0, 50, true },
+  { 21,  0, 10, true }
+};
+uint8_t webScheduleCount = 4;
+char lastTriggeredScheduleHM[6] = "";
 
 // Variabel Status & Animasi OLED
 bool         oledAvailable   = false;
@@ -311,13 +333,13 @@ void sampleSensors() {
   } else if (failsafeActive) {
     sugenoDecision = "Failsafe Darurat (Porsi Minimal ~33%)";
   } else if (tempForFuzzy > fishTempMax + 2.5f) {
-    sugenoDecision = "Tunda Pakan: Suhu Air Terlalu Hangat";
+    sugenoDecision = "Waspada Kritis (~33%): Suhu Air Terlalu Hangat";
   } else if (tempForFuzzy < fishTempMin - 2.0f) {
-    sugenoDecision = "Tunda Pakan: Suhu Air Terlalu Dingin";
+    sugenoDecision = "Waspada Kritis (~33%): Suhu Air Terlalu Dingin";
   } else if (turbForFuzzy > fishTurbidityMax + 15.0f) {
-    sugenoDecision = "Tunda Pakan: Air Kolam Terlalu Keruh";
+    sugenoDecision = "Waspada Kritis (~33%): Air Kolam Terlalu Keruh";
   } else {
-    sugenoDecision = "Tunda Pakan: Air Kolam Keruh";
+    sugenoDecision = "Waspada Kritis (~33%): Air Kolam Keruh";
   }
 }
 
@@ -329,7 +351,7 @@ uint8_t getFuzzyTargetCycles(float score) {
   if (score >= 0.75f) return SERVO_CYCLES_COUNT; // Porsi penuh (3 siklus)
   if (score >= 0.50f) return 2;                  // Porsi sedang (2 siklus)
   if (score >= 0.35f) return 1;                  // Porsi ringan waspada (1 siklus)
-  return 0;                                      // Tunda sementara (< 0.35)
+  return 1;                                      // Tetap ikuti jadwal user dengan porsi minimal (1 siklus)
 }
 
 // ==============================================================================
@@ -420,31 +442,72 @@ void updateFeeder(uint32_t now) {
     return;
   }
 
-  // Pakan Otomatis berdasarkan Siklus Waktu, Porsi Bertingkat Fuzzy Sugeno & Failsafe 24 Jam
+  // Pakan Otomatis & Fuzzy Sugeno mengikuti Jadwal yang dimasukkan User pada Web Dashboard
   if (!isfinite(turbidityAdc) || !isfinite(foodLevelPercent)) return;
   if (foodLevelPercent <= STOCK_MIN_PERCENT) return;
 
-  const bool firstCycle = (lastFeedAt == 0);
-  if (!firstCycle && (now - lastFeedAt < FEED_INTERVAL_MS)) return;
+  time_t nowEpoch = time(nullptr);
+  if (nowEpoch < 1700000000L) return; // Menunggu sinkronisasi jam NTP (non-blocking)
+  struct tm timeinfo;
+  localtime_r(&nowEpoch, &timeinfo);
 
+  char currentHM[6];
+  snprintf(currentHM, sizeof(currentHM), "%02d:%02d", timeinfo.tm_hour, timeinfo.tm_min);
+
+  // Hindari eksekusi/pengecekan berulang pada menit yang sama
+  if (strcmp(lastTriggeredScheduleHM, currentHM) == 0) return;
+
+  int matchedIdx = -1;
+  for (uint8_t i = 0; i < webScheduleCount; i++) {
+    if (webSchedules[i].enabled &&
+        webSchedules[i].hour == (uint8_t)timeinfo.tm_hour &&
+        webSchedules[i].minute == (uint8_t)timeinfo.tm_min) {
+      matchedIdx = i;
+      break;
+    }
+  }
+  if (matchedIdx < 0) return;
+
+  // Tandai menit ini sudah dievaluasi
+  strncpy(lastTriggeredScheduleHM, currentHM, sizeof(lastTriggeredScheduleHM));
+  lastTriggeredScheduleHM[5] = '\0';
+
+  // Jika baru saja dipicu oleh Web Dashboard dalam 90 detik terakhir, jangan pakan ganda
+  if (lastFeedAt > 0 && (now - lastFeedAt < 90000UL)) {
+    Serial.printf("[Jadwal %s] Dilewati: pakan baru saja dijalankan oleh trigger web.\n", currentHM);
+    return;
+  }
+
+  const uint16_t baseGrams = webSchedules[matchedIdx].grams > 0 ? webSchedules[matchedIdx].grams : 25;
   const uint8_t targetCycles = getFuzzyTargetCycles(sugenoScore);
+  const float rate = (feederGramPerSec >= 0.5f) ? feederGramPerSec : 10.0f;
+
   if (targetCycles > 0) {
     fuzzyDelayStartedAt = 0;
-    const uint32_t autoDurationMs = (DEFAULT_SERVO_OPEN_MS * targetCycles) / SERVO_CYCLES_COUNT;
+    const float ratio = (float)targetCycles / (float)SERVO_CYCLES_COUNT;
+    const long adjustedGrams = max(5L, lroundf(baseGrams * ratio));
+    const uint32_t autoDurationMs = (uint32_t)((adjustedGrams / rate) * 1000.0f);
     const char* feedReason = (targetCycles == SERVO_CYCLES_COUNT)
-      ? "Otomatis Fuzzy (Porsi Penuh)"
-      : (targetCycles == 2 ? "Otomatis Fuzzy (Porsi Sedang)" : "Otomatis Fuzzy (Porsi Ringan)");
-    triggerFeederAction(now, autoDurationMs, feedReason, false, targetCycles);
+      ? "Jadwal Web + Fuzzy (Porsi Penuh)"
+      : (targetCycles == 2 ? "Jadwal Web + Fuzzy (Porsi Sedang)" : "Jadwal Web + Fuzzy (Porsi Ringan)");
+    Serial.printf("[Jadwal %s] Menjalankan pakan %ld g (dari %u g, %u siklus Fuzzy).\n",
+                  currentHM, adjustedGrams, baseGrams, targetCycles);
+    triggerFeederAction(now, autoDurationMs, feedReason, true, targetCycles);
   } else {
     // Skor < 0.35: tunda sementara, namun pantau durasi agar tidak melebihi batas maksimal puasa (24 jam)
     if (fuzzyDelayStartedAt == 0) {
       fuzzyDelayStartedAt = (now == 0) ? 1UL : now;
-      Serial.printf("[Fuzzy] Pakan ditunda sementara (Skor %.2f < 0.35). Timer failsafe 24 jam dimulai.\n", sugenoScore);
+      Serial.printf("[Jadwal %s] Pakan ditunda sementara oleh Fuzzy Sugeno (Skor %.2f < 0.35). Timer failsafe 24 jam dimulai.\n",
+                    currentHM, sugenoScore);
     } else if ((now - fuzzyDelayStartedAt) >= MAX_FEED_DELAY_MS) {
       fuzzyDelayStartedAt = 0;
-      const uint32_t emergencyDurationMs = DEFAULT_SERVO_OPEN_MS / SERVO_CYCLES_COUNT;
-      Serial.printf("[Fuzzy Failsafe] Penundaan melebihi 24 jam (Skor %.2f). Mengeluarkan porsi darurat 1 siklus!\n", sugenoScore);
-      triggerFeederAction(now, emergencyDurationMs, "Failsafe Darurat Fuzzy (24 Jam)", false, 1);
+      const long emergencyGrams = max(5L, lroundf(baseGrams / 3.0f));
+      const uint32_t emergencyDurationMs = (uint32_t)((emergencyGrams / rate) * 1000.0f);
+      Serial.printf("[Jadwal %s | Fuzzy Failsafe] Penundaan melebihi 24 jam (Skor %.2f). Mengeluarkan porsi darurat %ld g (1 siklus)!\n",
+                    currentHM, sugenoScore, emergencyGrams);
+      triggerFeederAction(now, emergencyDurationMs, "Jadwal Web + Failsafe Darurat (24 Jam)", true, 1);
+    } else {
+      Serial.printf("[Jadwal %s] Masih ditunda oleh Fuzzy Sugeno (Skor %.2f < 0.35).\n", currentHM, sugenoScore);
     }
   }
 }
@@ -621,6 +684,101 @@ void checkFirebaseFishProfile() {
         if (updated) {
           Serial.printf("[Profil Ikan] Sinkron Firebase: %s | Suhu Ideal: %.1f-%.1f C | Batas Keruh Maks: %.0f%% | Kalibrasi: %.1f g/detik\n",
                         activeFishName.c_str(), fishTempMin, fishTempMax, fishTurbidityMax, feederGramPerSec);
+        }
+      }
+    }
+    http.end();
+  }
+}
+
+void initNtpClock() {
+  if (ntpTimeInitialized || WiFi.status() != WL_CONNECTED) return;
+  configTime(NTP_GMT_OFFSET_SEC, 0, "pool.ntp.org", "time.nist.gov", "time.google.com");
+  ntpTimeInitialized = true;
+  Serial.printf("[NTP] Sinkronisasi jam waktu lokal dimulai (UTC%+ld).\n", NTP_GMT_OFFSET_SEC / 3600L);
+}
+
+/**
+ * Mengambil daftar jadwal pakan otomatis yang dimasukkan user dari Firebase /pond/schedules.json
+ */
+void checkFirebaseSchedules() {
+  if (WiFi.status() != WL_CONNECTED || FIREBASE_URL[0] == '\0') return;
+
+  WiFiClientSecure client;
+  if (FIREBASE_ROOT_CA != nullptr && strlen(FIREBASE_ROOT_CA) > 0) {
+    client.setCACert(FIREBASE_ROOT_CA);
+  } else {
+    client.setInsecure();
+  }
+
+  HTTPClient http;
+  http.setTimeout(4000);
+  String url = String(FIREBASE_URL) + "/pond/schedules.json";
+  if (FIREBASE_AUTH_TOKEN[0] != '\0') {
+    url += "?auth=" + String(FIREBASE_AUTH_TOKEN);
+  }
+
+  if (http.begin(client, url)) {
+    int httpCode = http.GET();
+    if (httpCode == HTTP_CODE_OK) {
+      String payload = http.getString();
+      if (payload.length() > 2 && payload != "null") {
+        FeedScheduleItem parsed[MAX_WEB_SCHEDULES];
+        uint8_t parsedCount = 0;
+
+        int pos = 0;
+        while (pos < (int)payload.length() && parsedCount < MAX_WEB_SCHEDULES) {
+          int objStart = payload.indexOf('{', pos);
+          if (objStart < 0) break;
+          int objEnd = payload.indexOf('}', objStart);
+          if (objEnd < 0) break;
+
+          String obj = payload.substring(objStart, objEnd + 1);
+          String timeStr = parseJsonString(obj, "time");
+          long gramsVal = parseJsonInt(obj, "grams");
+          bool isEnabled = (obj.indexOf("\"enabled\":false") < 0 && obj.indexOf("\"enabled\": false") < 0);
+
+          int colonIdx = timeStr.indexOf(':');
+          if (colonIdx > 0) {
+            int hh = timeStr.substring(0, colonIdx).toInt();
+            int mm = timeStr.substring(colonIdx + 1).toInt();
+            if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+              parsed[parsedCount].hour = (uint8_t)hh;
+              parsed[parsedCount].minute = (uint8_t)mm;
+              parsed[parsedCount].grams = (gramsVal >= 5 && gramsVal <= 500) ? (uint16_t)gramsVal : 25;
+              parsed[parsedCount].enabled = isEnabled;
+              parsedCount++;
+            }
+          }
+          pos = objEnd + 1;
+        }
+
+        if (parsedCount > 0) {
+          bool changed = (parsedCount != webScheduleCount);
+          if (!changed) {
+            for (uint8_t i = 0; i < parsedCount; i++) {
+              if (parsed[i].hour != webSchedules[i].hour ||
+                  parsed[i].minute != webSchedules[i].minute ||
+                  parsed[i].grams != webSchedules[i].grams ||
+                  parsed[i].enabled != webSchedules[i].enabled) {
+                changed = true;
+                break;
+              }
+            }
+          }
+
+          if (changed) {
+            webScheduleCount = parsedCount;
+            for (uint8_t i = 0; i < parsedCount; i++) {
+              webSchedules[i] = parsed[i];
+            }
+            Serial.printf("[Jadwal Web] Sinkronisasi %u jadwal dari Firebase:\n", webScheduleCount);
+            for (uint8_t i = 0; i < webScheduleCount; i++) {
+              Serial.printf("  - %02u:%02u | %u g | %s\n",
+                            webSchedules[i].hour, webSchedules[i].minute, webSchedules[i].grams,
+                            webSchedules[i].enabled ? "AKTIF" : "NONAKTIF");
+            }
+          }
         }
       }
     }
@@ -1125,7 +1283,9 @@ void setup() {
     Serial.print("Alamat IP ESP32: http://");
     Serial.println(WiFi.localIP());
     wasWifiConnected = true;
+    initNtpClock();
     checkFirebaseFishProfile();
+    checkFirebaseSchedules();
     clearStaleFirebaseFeedTrigger("boot");
   } else {
     Serial.println("\nWiFi belum terhubung. Melanjutkan dalam mode offline.");
@@ -1145,6 +1305,7 @@ void loop() {
   if (WiFi.status() == WL_CONNECTED) {
     if (!wasWifiConnected) {
       wasWifiConnected = true;
+      initNtpClock();
       if (wifiLostAt > 0 && (now - wifiLostAt >= 15000UL)) {
         clearStaleFirebaseFeedTrigger("reconnect WiFi");
       }
@@ -1206,6 +1367,12 @@ void loop() {
   if (now - lastCheckFishProfileAt >= 10000UL) {
     lastCheckFishProfileAt = now;
     checkFirebaseFishProfile();
+  }
+
+  // 7. Sinkronkan daftar jadwal pakan user dari Firebase setiap 15 detik
+  if (now - lastCheckSchedulesAt >= 15000UL) {
+    lastCheckSchedulesAt = now;
+    checkFirebaseSchedules();
   }
 
   delay(5);

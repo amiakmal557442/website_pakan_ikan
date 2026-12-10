@@ -58,7 +58,7 @@ const DEFAULT_STATE = {
   // Pakan Hari Ini
   feedDate: getTodayDateKey(),
   feedToday: 0, // gram
-  feedTarget: 75, // gram (otomatis mengikuti total jadwal aktif)
+  feedTarget: 160, // gram (otomatis mengikuti total jadwal aktif)
   feedCountToday: 0,
   feedManualToday: 0,
 
@@ -70,11 +70,12 @@ const DEFAULT_STATE = {
   sugenoScore: 0.88,
   sugenoDecision: 'Sangat Layak (Porsi Penuh 100%)',
 
-  // Jadwal Pakan (Disesuaikan porsi bulat & ideal untuk ikan kecil)
+  // Jadwal Pakan Default (mengikuti jadwal pada web)
   schedules: [
-    { id: 1, time: '07:30', grams: 25, enabled: true },
-    { id: 2, time: '12:30', grams: 25, enabled: true },
-    { id: 3, time: '17:00', grams: 25, enabled: true }
+    { id: 1, time: '07:30', grams: 50, enabled: true },
+    { id: 2, time: '12:30', grams: 50, enabled: true },
+    { id: 3, time: '17:00', grams: 50, enabled: true },
+    { id: 4, time: '21:00', grams: 10, enabled: true }
   ],
 
   // Profil & Tipe Ikan yang Dipakai (Koki, Guppy, Ikan Mas)
@@ -314,6 +315,7 @@ const waterTempSummaryText = document.getElementById('waterTempSummaryText');
 const waterTurbSummaryText = document.getElementById('waterTurbSummaryText');
 const waterUltrasonicSummaryText = document.getElementById('waterUltrasonicSummaryText');
 const waterFuzzySummaryText = document.getElementById('waterFuzzySummaryText');
+const waterFuzzyNextFeedText = document.getElementById('waterFuzzyNextFeedText');
 const waterReadingsList = document.getElementById('waterReadingsList');
 
 // Layar Intro / Splash
@@ -961,7 +963,7 @@ async function dispenseFeed(grams, source = 'Manual', cycles = 3) {
     return false;
   }
 
-  if (appState.storageRemaining < grams) {
+  if (source === 'Manual' && appState.storageRemaining < grams) {
     const allowTest = confirm(`Sensor ultrasonik mendeteksi level pakan tabung kritis/kosong (Tersisa: ~${appState.storageRemaining} gram / ${appState.foodLevelPercent}%).\n\nApakah Anda ingin tetap membuka servo dispenser untuk pengujian alat?`);
     if (!allowTest) return false;
   }
@@ -1379,7 +1381,10 @@ function renderSchedules() {
   });
 }
 
+let lastScheduleLocalEditAt = 0;
+
 async function syncSchedulesToCloud() {
+  lastScheduleLocalEditAt = Date.now();
   if (appState.mode !== 'firebase') return;
   try {
     if (window.location.protocol.startsWith('http')) {
@@ -1428,6 +1433,10 @@ function updateNextScheduleBadge() {
     // Lewat semua hari ini, tampilkan jadwal yang paling awal besok
     nextFeedScheduleBadgeEl.textContent = `${sortedActive[0].time} (${formatFeedDuration(sortedActive[0].grams)} - Besok)`;
   }
+
+  if (typeof renderWaterTextSummary === 'function') {
+    renderWaterTextSummary();
+  }
 }
 
 const MAX_FUZZY_DELAY_MS = 24 * 60 * 60 * 1000; // Batas maksimal tunda pakan 24 jam
@@ -1447,14 +1456,7 @@ function getFuzzyFeedPlan(score) {
     return { cycles: 1, ratio: 1 / 3, label: 'Porsi Ringan ~33%', delayed: false, isFailsafe: false };
   }
 
-  const delayElapsed = appState.fuzzyDelayStartedAt > 0
-    ? (Date.now() - appState.fuzzyDelayStartedAt)
-    : 0;
-  if (delayElapsed >= MAX_FUZZY_DELAY_MS) {
-    return { cycles: 1, ratio: 1 / 3, label: 'Failsafe Darurat ~33%', delayed: false, isFailsafe: true };
-  }
-
-  return { cycles: 0, ratio: 0, label: 'Tunda Pakan Sementara', delayed: true, isFailsafe: false };
+  return { cycles: 1, ratio: 1 / 3, label: 'Waspada Kritis (Porsi Minimal ~33%)', delayed: false, isFailsafe: false };
 }
 
 /**
@@ -1469,9 +1471,9 @@ function resolveFuzzyDecisionText(score, temp, minT, maxT, foodPct) {
   if (score >= 0.50) return 'Cukup Layak (Porsi Sedang ~66%)';
   if (score >= 0.35) return 'Waspada Air (Porsi Ringan ~33%)';
   if (failsafeDue) return 'Failsafe Darurat (Porsi Minimal ~33%)';
-  if (temp > maxT) return 'Tunda Pakan: Suhu Air Terlalu Hangat';
-  if (temp < minT) return 'Tunda Pakan: Suhu Air Terlalu Dingin';
-  return 'Tunda Pakan: Air Kolam Sedang Keruh';
+  if (temp > maxT) return 'Waspada Kritis (~33%): Suhu Air Terlalu Hangat';
+  if (temp < minT) return 'Waspada Kritis (~33%): Suhu Air Terlalu Dingin';
+  return 'Waspada Kritis (~33%): Air Kolam Sedang Keruh';
 }
 
 /**
@@ -1615,6 +1617,32 @@ function renderWaterTextSummary() {
     const decision = appState.sugenoDecision || resolveFuzzyDecisionText(score, temp, minT, maxT, appState.foodLevelPercent);
     const scoreClass = score >= 0.50 ? 'kp-safe' : (score >= 0.35 ? 'kp-warn' : 'kp-alert');
     waterFuzzySummaryText.innerHTML = `<span class="kp-value">Skor <span class="kp-score ${scoreClass}">${score.toFixed(2)}</span></span><span class="kp-note">${decision}</span>`;
+  }
+
+  if (waterFuzzyNextFeedText) {
+    const activeSchedules = Array.isArray(appState.schedules) ? appState.schedules.filter(s => s.enabled) : [];
+    if (activeSchedules.length === 0) {
+      waterFuzzyNextFeedText.innerHTML = `<span class="kp-value">Tidak Ada Jadwal Aktif</span><span class="kp-note kp-warn">Aktifkan atau tambah jadwal pada panel Jadwal Pakan Otomatis</span>`;
+    } else {
+      const now = new Date();
+      const currentHM = now.toTimeString().substring(0, 5);
+      const sortedActive = [...activeSchedules].sort((a, b) => a.time.localeCompare(b.time));
+      const upcoming = sortedActive.find(s => s.time > currentHM);
+      const nextSchedule = upcoming || sortedActive[0];
+      const nextTimeLabel = upcoming ? `${nextSchedule.time} (Hari Ini)` : `${nextSchedule.time} (Besok)`;
+
+      const score = (appState.sugenoScore !== null && appState.sugenoScore !== undefined && !isNaN(appState.sugenoScore)) ? parseFloat(appState.sugenoScore) : 0.88;
+      const foodPct = (appState.foodLevelPercent !== null && appState.foodLevelPercent !== undefined && !isNaN(appState.foodLevelPercent)) ? parseFloat(appState.foodLevelPercent) : 85;
+      const plan = getFuzzyFeedPlan(score);
+
+      if (foodPct <= 7) {
+        waterFuzzyNextFeedText.innerHTML = `<span class="kp-value">${nextTimeLabel} &bull; Ditunda</span><span class="kp-note kp-alert">Stok pakan habis/kritis (${Math.round(foodPct)}%) — proteksi katup aktif</span>`;
+      } else {
+        const adjustedGrams = Math.max(5, Math.round(nextSchedule.grams * plan.ratio));
+        const noteClass = score < 0.35 ? 'kp-alert' : (plan.ratio >= 1 ? 'kp-safe' : 'kp-warn');
+        waterFuzzyNextFeedText.innerHTML = `<span class="kp-value">${nextTimeLabel} &bull; ${adjustedGrams} gr <small>(jadwal ${nextSchedule.grams} gr)</small></span><span class="kp-note ${noteClass}">${plan.label} (${plan.cycles} siklus servo)</span>`;
+      }
+    }
   }
 }
 
@@ -1823,14 +1851,16 @@ function startSensorMonitoring() {
           if (isRemoteSameDay && data.feed_count_today !== undefined && !isNaN(data.feed_count_today)) {
             appState.feedCountToday = Math.max(appState.feedCountToday || 0, Number(data.feed_count_today));
           }
-          computeDailyFeedTarget();
           if (data.sugenoScore !== undefined && data.sugenoScore !== null) {
             appState.sugenoScore = parseFloat(data.sugenoScore);
           }
-          if (Array.isArray(data.schedules) && data.schedules.length > 0) {
+          if (Array.isArray(data.schedules) && data.schedules.length > 0 && (Date.now() - lastScheduleLocalEditAt > 6000)) {
             appState.schedules = data.schedules;
             renderSchedules();
+            updateNextScheduleBadge();
+            renderFeedChart();
           }
+          computeDailyFeedTarget();
 
           renderFeedMetrics();
 
