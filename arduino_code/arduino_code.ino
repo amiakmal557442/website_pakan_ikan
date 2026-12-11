@@ -172,7 +172,7 @@ TaskHandle_t oledTaskHandle  = nullptr;
 // Posisi butiran pakan jatuh saat servo memberi pakan (feeding == true)
 constexpr uint8_t PELLET_COUNT = 4;
 int16_t pelletX[PELLET_COUNT]  = {84, 92, 88, 98};
-int16_t pelletY[PELLET_COUNT]  = {2, 12, 22, 6};
+int16_t pelletY[PELLET_COUNT]  = {14, 18, 24, 16};
 uint8_t biteFlashTicks         = 0;
 
 // ==============================================================================
@@ -1073,17 +1073,60 @@ uint8_t detectOledI2CAddress() {
 void renderFishAnimation() {
   if (!oledAvailable) return;
 
-  display.clearDisplay();
+  // Salin variabel status ke lokal agar konsisten selama render 1 frame (Core 0)
+  const bool isFeedingNow = feeding;
+  const uint32_t nowMs = millis();
+  const uint32_t lastFeedNow = lastFeedAt;
+  const float tempNow = waterC;
+  const bool tempOkNow = tempSensorOk;
+  const float turbNow = turbidityNtu;
+  const float foodPctNow = foodLevelPercent;
+  const float minTempNow = fishTempMin;
+  const float maxTempNow = fishTempMax;
+  const float maxTurbNow = fishTurbidityMax;
 
-  // Gelombang permukaan air bergerak halus di bagian atas
+  display.clearDisplay();
+  display.setTextSize(1);
+  display.setTextWrap(false);
+  display.setTextColor(SSD1306_WHITE);
+
+  // 1. Baris Status Atas (Y: 0..8): Suhu Air, Kekeruhan Air, Level Pakan
+  char bufTemp[12];
+  if (tempOkNow && isfinite(tempNow)) {
+    snprintf(bufTemp, sizeof(bufTemp), "S:%.1fC", tempNow);
+  } else {
+    snprintf(bufTemp, sizeof(bufTemp), "S:--.-C");
+  }
+  char bufTurb[10];
+  if (isfinite(turbNow)) {
+    snprintf(bufTurb, sizeof(bufTurb), "K:%d%%", (int)lroundf(turbNow));
+  } else {
+    snprintf(bufTurb, sizeof(bufTurb), "K:--%%");
+  }
+  char bufStock[10];
+  if (isfinite(foodPctNow)) {
+    snprintf(bufStock, sizeof(bufStock), "P:%d%%", (int)lroundf(foodPctNow));
+  } else {
+    snprintf(bufStock, sizeof(bufStock), "P:--%%");
+  }
+
+  display.setCursor(0, 0);
+  display.print(bufTemp);
+  display.setCursor(50, 0);
+  display.print(bufTurb);
+  display.setCursor(92, 0);
+  display.print(bufStock);
+
+  // 2. Gelombang permukaan air bergerak halus di bawah header (Y: 11..12)
   for (int16_t x = -10; x < OLED_WIDTH; x += 10) {
     int16_t wx = x + ((fishAnimStep * 2) % 10);
-    int16_t waveY = 8 + (((x / 10 + (fishAnimStep / 2)) % 2 == 0) ? 0 : 1);
+    int16_t waveY = 11 + (((x / 10 + (fishAnimStep / 2)) % 2 == 0) ? 0 : 1);
     display.drawLine(wx, waveY, wx + 6, waveY, SSD1306_WHITE);
   }
 
-  const bool isFeedingNow = feeding;
-  int16_t fishY = 28 + SWIM_BOB_Y[fishAnimStep % 16];
+  // 3. Zona Berenang Ikan (Y: 16..48)
+  int16_t fishY = 26 + SWIM_BOB_Y[fishAnimStep % 16];
+  const bool justFed = (!isFeedingNow && lastFeedNow > 0 && (nowMs - lastFeedNow < 20000UL));
 
   if (isFeedingNow) {
     // Gambar butiran pakan jatuh dari atas menuju mulut ikan
@@ -1092,7 +1135,9 @@ void renderFishAnimation() {
     int16_t mouthY = fishY + 6;
 
     for (uint8_t i = 0; i < PELLET_COUNT; i++) {
-      display.fillCircle(pelletX[i], pelletY[i], 1, SSD1306_WHITE);
+      if (pelletY[i] >= 14 && pelletY[i] <= 48) {
+        display.fillCircle(pelletX[i], pelletY[i], 1, SSD1306_WHITE);
+      }
       if (abs(pelletX[i] - mouthX) <= 10 && abs(pelletY[i] - mouthY) <= 8) {
         pelletNearMouth = true;
       }
@@ -1122,10 +1167,69 @@ void renderFishAnimation() {
       int16_t b1Y = fishY + 4 - ((fishAnimStep % 8) * 2);
       int16_t b2Y = fishY - 1 - (((fishAnimStep + 3) % 8) * 2);
       int16_t b3Y = fishY - 6 - (((fishAnimStep + 6) % 8) * 2);
-      if (b1Y > 11) display.drawCircle(bubbleBaseX + wobble, b1Y, 1, SSD1306_WHITE);
-      if (b2Y > 11) display.drawCircle(bubbleBaseX + 3 - wobble, b2Y, 1, SSD1306_WHITE);
-      if (b3Y > 11) display.drawCircle(bubbleBaseX + 5 + wobble, b3Y, 2, SSD1306_WHITE);
+      if (b1Y > 14) display.drawCircle(bubbleBaseX + wobble, b1Y, 1, SSD1306_WHITE);
+      if (b2Y > 14) display.drawCircle(bubbleBaseX + 3 - wobble, b2Y, 1, SSD1306_WHITE);
+      if (b3Y > 14) display.drawCircle(bubbleBaseX + 5 + wobble, b3Y, 2, SSD1306_WHITE);
     }
+
+    // Gelembung ucapan kecil di atas ikan saat baru selesai makan
+    if (justFed && fishPosX >= 4 && fishPosX <= OLED_WIDTH - 36) {
+      int16_t tagY = max((int16_t)14, (int16_t)(fishY - 9));
+      display.setCursor(fishPosX + 2, tagY);
+      display.print("NYAM!");
+    }
+  }
+
+  // 4. Baris Pemberitahuan Status Ikan di Bawah (Y: 52..63)
+  char notifText[24];
+  bool highlightNotif = false;
+
+  if (isFeedingNow) {
+    snprintf(notifText, sizeof(notifText), "Ikan sedang makan...");
+    highlightNotif = true;
+  } else if (justFed) {
+    snprintf(notifText, sizeof(notifText), "SUDAH MAKAN (Kenyang)");
+    highlightNotif = true;
+  } else {
+    const uint8_t phase = (uint8_t)((nowMs / 3500UL) % 2UL);
+    if (phase == 0) {
+      if (lastFeedNow > 0) {
+        uint32_t elapsedSec = (nowMs - lastFeedNow) / 1000UL;
+        if (elapsedSec < 60UL) {
+          snprintf(notifText, sizeof(notifText), "Sudah makan (<1m)");
+        } else if (elapsedSec < 3600UL) {
+          snprintf(notifText, sizeof(notifText), "Sudah makan (%lum)", elapsedSec / 60UL);
+        } else {
+          snprintf(notifText, sizeof(notifText), "Sudah makan (%luj)", elapsedSec / 3600UL);
+        }
+      } else {
+        snprintf(notifText, sizeof(notifText), "Menunggu jadwal makan");
+      }
+    } else {
+      if (!tempOkNow || !isfinite(tempNow)) {
+        snprintf(notifText, sizeof(notifText), "Cek sensor suhu GPIO4");
+      } else if (tempNow > maxTempNow + 2.5f) {
+        snprintf(notifText, sizeof(notifText), "Air Hangat (>%.0fC)!", maxTempNow);
+      } else if (tempNow < minTempNow - 2.0f) {
+        snprintf(notifText, sizeof(notifText), "Air Dingin (<%.0fC)!", minTempNow);
+      } else if (isfinite(turbNow) && turbNow > maxTurbNow) {
+        snprintf(notifText, sizeof(notifText), "Air Keruh (%d%%)!", (int)lroundf(turbNow));
+      } else {
+        snprintf(notifText, sizeof(notifText), "Air Ideal & Nyaman");
+      }
+    }
+  }
+
+  if (highlightNotif) {
+    display.fillRect(0, 52, OLED_WIDTH, 12, SSD1306_WHITE);
+    display.setTextColor(SSD1306_BLACK);
+    display.setCursor(2, 54);
+    display.print(notifText);
+    display.setTextColor(SSD1306_WHITE);
+  } else {
+    display.drawFastHLine(0, 52, OLED_WIDTH, SSD1306_WHITE);
+    display.setCursor(0, 55);
+    display.print(notifText);
   }
 
   display.display();
@@ -1149,20 +1253,20 @@ void oledAnimTask(void* pvParameters) {
 
         if (biteFlashTicks > 0) biteFlashTicks--;
 
-        int16_t fishY = 28 + SWIM_BOB_Y[fishAnimStep % 16];
+        int16_t fishY = 26 + SWIM_BOB_Y[fishAnimStep % 16];
         int16_t mouthX = fishPosX + FISH_BMP_WIDTH - 2;
         int16_t mouthY = fishY + 6;
 
-        // Gerakkan butiran pakan jatuh ke bawah
+        // Gerakkan butiran pakan jatuh ke bawah di dalam zona berenang (Y: 14..48)
         for (uint8_t i = 0; i < PELLET_COUNT; i++) {
           pelletY[i] += 2 + (i % 2);
-          // Jika pakan masuk ke mulut ikan atau melewati dasar, reset ke atas
+          // Jika pakan masuk ke mulut ikan atau melewati dasar zona berenang, reset ke atas
           bool eaten = (abs(pelletX[i] - mouthX) <= 7 && abs(pelletY[i] - mouthY) <= 6);
           if (eaten) {
             biteFlashTicks = 3;
           }
-          if (eaten || pelletY[i] > OLED_HEIGHT - 4) {
-            pelletY[i] = 2 + (i * 3);
+          if (eaten || pelletY[i] > 48) {
+            pelletY[i] = 14 + (i * 2);
             pelletX[i] = 80 + ((fishAnimStep * 5 + i * 7) % 20);
           }
         }
