@@ -47,7 +47,7 @@ const DEFAULT_STATE = {
   // Skala konversi internal tetap (10 unit = 1 detik bukaan servo, tanpa kalibrasi gram)
   feederGramPerSec: 10,
 
-  // Jeda Pakan Manual (Cooldown 5 Jam) & Pelacak Penundaan Fuzzy
+  // Jeda Pakan Manual (Cooldown 5 Menit) & Pelacak Penundaan Fuzzy
   lastManualFeedTimestamp: 0,
   fuzzyDelayStartedAt: 0,
 
@@ -698,7 +698,7 @@ function initDateTime() {
       updateNextScheduleBadge();
     }
 
-    // Perbarui countdown jeda pakan manual 5 jam secara real-time
+    // Perbarui countdown jeda pakan manual 5 menit secara real-time
     updateFeedButtonCooldownUI();
   };
 
@@ -932,12 +932,12 @@ function renderFeedMetrics() {
 }
 
 // ========================================================
-// 7. LOGIKA PEMBERIAN PAKAN (DISPENSER) & JEDA 5 JAM
+// 7. LOGIKA PEMBERIAN PAKAN (DISPENSER) & JEDA 5 MENIT
 // ========================================================
 
-// Durasi jeda tombol pakan manual: 5 Jam (5 * 60 * 60 * 1000 ms)
-const FEED_COOLDOWN_HOURS = 5;
-const FEED_COOLDOWN_MS = FEED_COOLDOWN_HOURS * 60 * 60 * 1000;
+// Durasi jeda tombol pakan manual: 5 Menit (5 * 60 * 1000 ms)
+const FEED_COOLDOWN_MINUTES = 5;
+const FEED_COOLDOWN_MS = FEED_COOLDOWN_MINUTES * 60 * 1000;
 
 /**
  * Menghitung sisa waktu jeda pakan manual dalam milidetik
@@ -951,23 +951,24 @@ function getFeedCooldownRemaining() {
 }
 
 /**
- * Cek apakah tombol pakan manual sedang dalam masa jeda 5 jam
+ * Cek apakah tombol pakan manual sedang dalam masa jeda 5 menit
  */
 function isFeedOnCooldown() {
   return getFeedCooldownRemaining() > 0;
 }
 
 /**
- * Format milidetik ke string jam, menit, detik (contoh: "04j 58m 20d")
+ * Format milidetik ke string menit, detik (contoh: "04m 45d")
  */
 function formatCooldownTimer(ms) {
-  if (ms <= 0) return '00j 00m 00d';
-  const totalSeconds = Math.floor(ms / 1000);
+  if (ms <= 0) return '00m 00d';
+  const totalSeconds = Math.ceil(ms / 1000);
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
   const pad = (n) => String(n).padStart(2, '0');
-  return `${pad(hours)}j ${pad(minutes)}m ${pad(seconds)}d`;
+  if (hours > 0) return `${pad(hours)}j ${pad(minutes)}m ${pad(seconds)}d`;
+  return `${pad(minutes)}m ${pad(seconds)}d`;
 }
 
 /**
@@ -1014,10 +1015,10 @@ function updateFeedButtonCooldownUI() {
  * Eksekusi pengeluaran pakan (manual maupun dari jadwal)
  */
 async function dispenseFeed(grams, source = 'Manual', cycles = 3) {
-  // Jika dipicu manual dan masih dalam periode jeda 5 jam, tolak
+  // Jika dipicu manual dan masih dalam periode jeda 5 menit, tolak
   if (source === 'Manual' && isFeedOnCooldown()) {
     const rem = getFeedCooldownRemaining();
-    alert(`Pakan manual masih dalam masa jeda!\nSisa waktu: ${formatCooldownTimer(rem)}.\nJeda 5 jam diterapkan demi menjaga kesehatan ikan & kualitas air kolam.`);
+    alert(`Pakan manual masih dalam masa jeda!\nSisa waktu: ${formatCooldownTimer(rem)}.\nJeda 5 menit diterapkan demi menjaga kesehatan ikan & kualitas air kolam.`);
     return false;
   }
 
@@ -1178,7 +1179,7 @@ async function dispenseFeed(grams, source = 'Manual', cycles = 3) {
       appState.feedManualCountToday = Math.max(0, Number(appState.feedManualCountToday) || 0) + 1;
     }
 
-    // Catat waktu pakan manual untuk mengaktifkan jeda 5 jam & reset penundaan fuzzy
+    // Catat waktu pakan manual untuk mengaktifkan jeda 5 menit & reset penundaan fuzzy
     appState.fuzzyDelayStartedAt = 0;
     if (source === 'Manual') {
       appState.lastManualFeedTimestamp = Date.now();
@@ -2334,7 +2335,7 @@ function initEventListeners() {
   btnDispenseFeed.addEventListener('click', () => {
     if (isFeedOnCooldown()) {
       const rem = getFeedCooldownRemaining();
-      alert(`Pakan manual sedang dalam periode jeda 5 jam!\nSisa waktu: ${formatCooldownTimer(rem)}.\nHarap tunggu jeda selesai demi kesehatan ikan dan stabilitas air kolam.`);
+      alert(`Pakan manual sedang dalam periode jeda 5 menit!\nSisa waktu: ${formatCooldownTimer(rem)}.\nHarap tunggu jeda selesai demi kesehatan ikan dan stabilitas air kolam.`);
       return;
     }
     dispenseFeed(selectedFeedGrams, 'Manual');
@@ -2343,7 +2344,7 @@ function initEventListeners() {
   // Tombol Reset Jeda Pakan (Khusus Uji Coba / Demo)
   if (btnResetCooldown) {
     btnResetCooldown.addEventListener('click', () => {
-      if (confirm('Apakah Anda ingin mereset jeda pakan 5 jam untuk keperluan pengujian / demo?')) {
+      if (confirm('Apakah Anda ingin mereset jeda pakan 5 menit untuk keperluan pengujian / demo?')) {
         appState.lastManualFeedTimestamp = 0;
         saveState();
         updateFeedButtonCooldownUI();

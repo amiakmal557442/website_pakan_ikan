@@ -90,7 +90,7 @@ constexpr float TURBIDITY_ADC_CLEAR = 2950.0f; // 0% keruh (udara bersih / air j
 constexpr float TURBIDITY_ADC_MID   = 2100.0f; // 50% keruh (mulai keruh)
 constexpr float TURBIDITY_ADC_DIRTY = 900.0f;  // 100% keruh (sangat keruh/pekat)
 
-constexpr uint32_t FEED_INTERVAL_MS = 5UL * 60UL * 60UL * 1000UL; // Interval jeda pakan manual (5 jam)
+constexpr uint32_t FEED_INTERVAL_MS = 5UL * 60UL * 1000UL; // Interval jeda pakan manual (5 menit)
 constexpr uint32_t MAX_FEED_DELAY_MS = 24UL * 60UL * 60UL * 1000UL; // Batas maksimal penundaan pakan fuzzy (24 jam) agar ikan tidak kelaparan
 constexpr long     NTP_GMT_OFFSET_SEC = 8L * 3600L; // UTC+8 (WITA). Ubah ke 7L * 3600L untuk WIB atau 9L * 3600L untuk WIT
 constexpr uint8_t  MAX_WEB_SCHEDULES  = 12;
@@ -370,11 +370,11 @@ void triggerFeederAction(uint32_t now, uint32_t durationMs, const char* reason, 
     Serial.printf("[Feeder] PERINGATAN: Stok pakan rendah (%.1f%%), tetap menjalankan perintah manual.\n", foodLevelPercent);
   }
 
-  // Pengaman hardware: pastikan ada jeda minimal 5 jam antar pemberian pakan jika bukan bypass
+  // Pengaman hardware: pastikan ada jeda minimal 5 menit antar pemberian pakan jika bukan bypass
   if (!bypassCooldown && lastFeedAt > 0 && (now - lastFeedAt < FEED_INTERVAL_MS)) {
     uint32_t remainingMs = FEED_INTERVAL_MS - (now - lastFeedAt);
-    uint32_t remMin = remainingMs / 60000UL;
-    Serial.printf("[Feeder] Ditolak: Jeda 5 jam masih berlangsung (%lu menit tersisa). Menghindari overfeeding.\n", remMin);
+    uint32_t remSec = (remainingMs + 999UL) / 1000UL;
+    Serial.printf("[Feeder] Ditolak: Jeda 5 menit masih berlangsung (%lu detik tersisa). Menghindari overfeeding.\n", remSec);
     return;
   }
 

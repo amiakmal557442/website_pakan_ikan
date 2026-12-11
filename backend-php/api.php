@@ -122,22 +122,22 @@ try {
                 exit();
             }
 
-            // Validasi jeda pakan 5 jam untuk pemberian pakan Manual
+            // Validasi jeda pakan 5 menit untuk pemberian pakan Manual
             $controlRes = $firebase->get(NODE_POND_CONTROL);
             if ($source === 'Manual' && !$bypass && $controlRes['success'] && !empty($controlRes['data']['last_manual_timestamp'])) {
                 $lastManual = intval($controlRes['data']['last_manual_timestamp']);
-                $cooldownMs = 5 * 3600 * 1000; // 5 Jam
+                $cooldownMs = 5 * 60 * 1000; // 5 Menit
                 $currentMs  = round(microtime(true) * 1000);
                 $elapsedMs  = $currentMs - $lastManual;
 
                 if ($elapsedMs < $cooldownMs) {
-                    $remainingSec = round(($cooldownMs - $elapsedMs) / 1000);
-                    $remHours = floor($remainingSec / 3600);
-                    $remMins  = floor(($remainingSec % 3600) / 60);
+                    $remainingSec = max(1, (int)ceil(($cooldownMs - $elapsedMs) / 1000));
+                    $remMins = floor($remainingSec / 60);
+                    $remSecs = $remainingSec % 60;
                     http_response_code(429);
                     echo json_encode([
                         'success' => false,
-                        'message' => "Jeda pakan 5 jam masih aktif! Tersisa {$remHours} jam {$remMins} menit untuk pakan manual.",
+                        'message' => "Jeda pakan 5 menit masih aktif! Tersisa {$remMins} menit {$remSecs} detik untuk pakan manual.",
                         'cooldown_active' => true,
                         'remaining_seconds' => $remainingSec
                     ]);

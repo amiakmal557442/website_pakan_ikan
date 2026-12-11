@@ -542,8 +542,7 @@
             <h3>Pemberian Pakan Manual</h3>
           </div>
           <div class="card-body manual-feed-body">
-            <p class="section-desc">Tekan tombol di bawah untuk mengeluarkan pakan langsung ke kolam (servo bergerak 3
-              kali).</p>
+            <p class="section-desc">Tekan tombol di bawah untuk mengeluarkan pakan langsung ke kolam.</p>
 
             <button class="btn btn-primary btn-block btn-feed" id="btnDispenseFeed">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -557,21 +556,21 @@
               <span>Keluarkan Pakan</span>
             </button>
 
-            <!-- Box Indikator Jeda Pakan 5 Jam -->
+            <!-- Box Indikator Jeda Pakan 5 Menit -->
             <div class="feed-cooldown-box" id="feedCooldownBox" style="display: none;">
               <div class="cooldown-header">
-                <strong>Jeda Pakan 5 Jam Sedang Aktif</strong>
+                <strong>Jeda Pakan 5 Menit Sedang Aktif</strong>
               </div>
               <p class="cooldown-desc">
                 Pakan terakhir diberikan pada pukul <b id="cooldownLastTime">--:--</b>. Tombol pakan dikunci selama 5
-                jam untuk mencegah overfeeding dan menjaga kualitas air.
+                menit untuk mencegah overfeeding dan menjaga kualitas air.
               </p>
               <div class="cooldown-badge">
-                Sisa Waktu Jeda: <strong id="cooldownTimerBadge">05j 00m 00d</strong>
+                Sisa Waktu Jeda: <strong id="cooldownTimerBadge">05m 00d</strong>
               </div>
               <div class="cooldown-actions">
                 <button type="button" class="btn-link-subtle" id="btnResetCooldown"
-                  title="Reset jeda 5 jam untuk keperluan pengujian / demo">
+                  title="Reset jeda 5 menit untuk keperluan pengujian / demo">
                   Reset Jeda (Khusus Uji Coba)
                 </button>
               </div>

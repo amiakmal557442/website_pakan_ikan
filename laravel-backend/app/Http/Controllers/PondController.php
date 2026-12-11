@@ -99,21 +99,21 @@ class PondController extends Controller
         $durationSec = (float)$request->input('duration_sec', ($grams >= 5 ? $grams / 10.0 : $grams));
         $durationMs  = (int)$request->input('duration_ms', (int)round($durationSec * 1000));
 
-        // Validasi jeda pakan 5 jam untuk manual
+        // Validasi jeda pakan 5 menit untuk manual
         $control = $this->firebase->get($this->firebase->getNode('control')) ?? [];
         if ($source === 'Manual' && !$bypass && !empty($control['last_manual_timestamp'])) {
             $lastManual = (int)$control['last_manual_timestamp'];
-            $cooldownMs = 5 * 3600 * 1000;
+            $cooldownMs = 5 * 60 * 1000;
             $currentMs  = (int)round(microtime(true) * 1000);
             $elapsedMs  = $currentMs - $lastManual;
 
             if ($elapsedMs < $cooldownMs) {
-                $remSec = (int)round(($cooldownMs - $elapsedMs) / 1000);
-                $remHours = floor($remSec / 3600);
-                $remMins  = floor(($remSec % 3600) / 60);
+                $remSec = max(1, (int)ceil(($cooldownMs - $elapsedMs) / 1000));
+                $remMins = floor($remSec / 60);
+                $remSecs = $remSec % 60;
                 return response()->json([
                     'success' => false,
-                    'message' => "Jeda pakan 5 jam masih aktif! Tersisa {$remHours} jam {$remMins} menit untuk pakan manual.",
+                    'message' => "Jeda pakan 5 menit masih aktif! Tersisa {$remMins} menit {$remSecs} detik untuk pakan manual.",
                     'cooldown_active' => true,
                     'remaining_seconds' => $remSec
                 ], 429);
