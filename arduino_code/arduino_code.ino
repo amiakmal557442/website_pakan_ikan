@@ -33,6 +33,7 @@
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
+#include <time.h>
 
 // ==============================================================================
 // 1. KONFIGURASI PIN HARDWARE
@@ -89,8 +90,10 @@ constexpr float TURBIDITY_ADC_CLEAR = 2950.0f; // 0% keruh (udara bersih / air j
 constexpr float TURBIDITY_ADC_MID   = 2100.0f; // 50% keruh (mulai keruh)
 constexpr float TURBIDITY_ADC_DIRTY = 900.0f;  // 100% keruh (sangat keruh/pekat)
 
-constexpr uint32_t FEED_INTERVAL_MS = 5UL * 60UL * 60UL * 1000UL; // Interval jeda pakan manual (5 jam)
+constexpr uint32_t FEED_INTERVAL_MS = 5UL * 60UL * 1000UL; // Interval jeda pakan manual (5 menit)
 constexpr uint32_t MAX_FEED_DELAY_MS = 24UL * 60UL * 60UL * 1000UL; // Batas maksimal penundaan pakan fuzzy (24 jam) agar ikan tidak kelaparan
+constexpr long     NTP_GMT_OFFSET_SEC = 8L * 3600L; // UTC+8 (WITA). Ubah ke 7L * 3600L untuk WIB atau 9L * 3600L untuk WIT
+constexpr uint8_t  MAX_WEB_SCHEDULES  = 12;
 constexpr uint32_t DEFAULT_SERVO_OPEN_MS  = 2500; // Durasi total bukaan servo default (2.5 detik = 25g)
 constexpr uint8_t  SERVO_CYCLES_COUNT     = 3;    // Jumlah gerakan buka-tutup servo default
 constexpr uint32_t SERVO_MIN_STEP_OPEN_MS = 200UL; // Batas bawah durasi buka per gerakan agar servo sempat mencapai 70°
@@ -137,8 +140,27 @@ uint32_t lastSampleAt  = 0;
 uint32_t lastUploadAt  = 0;
 uint32_t lastCheckTriggerAt = 0;
 uint32_t lastCheckFishProfileAt = 0;
+uint32_t lastCheckSchedulesAt = 0;
 uint32_t wifiLostAt = 0;
 bool     wasWifiConnected = false;
+bool     ntpTimeInitialized = false;
+
+// Jadwal Pakan dari Web Dashboard (otomatis disinkronkan dari Firebase /pond/schedules)
+struct FeedScheduleItem {
+  uint8_t hour;
+  uint8_t minute;
+  uint16_t grams;
+  bool enabled;
+};
+
+FeedScheduleItem webSchedules[MAX_WEB_SCHEDULES] = {
+  { 7,  30, 50, true },
+  { 12, 30, 50, true },
+  { 17,  0, 50, true },
+  { 21,  0, 10, true }
+};
+uint8_t webScheduleCount = 4;
+char lastTriggeredScheduleHM[6] = "";
 
 // Variabel Status & Animasi OLED
 bool         oledAvailable   = false;
@@ -150,7 +172,7 @@ TaskHandle_t oledTaskHandle  = nullptr;
 // Posisi butiran pakan jatuh saat servo memberi pakan (feeding == true)
 constexpr uint8_t PELLET_COUNT = 4;
 int16_t pelletX[PELLET_COUNT]  = {84, 92, 88, 98};
-int16_t pelletY[PELLET_COUNT]  = {2, 12, 22, 6};
+int16_t pelletY[PELLET_COUNT]  = {14, 18, 24, 16};
 uint8_t biteFlashTicks         = 0;
 
 // ==============================================================================
@@ -303,33 +325,32 @@ void sampleSensors() {
   if (foodLevelPercent <= STOCK_MIN_PERCENT) {
     sugenoDecision = "Pakan Habis / Kritis (Ultrasonik)";
   } else if (sugenoScore >= 0.75f) {
-    sugenoDecision = "Sangat Layak (Porsi Penuh 100%)";
+    sugenoDecision = "Sangat Layak (Porsi Penuh 120%)";
   } else if (sugenoScore >= 0.50f) {
-    sugenoDecision = "Cukup Layak (Porsi Sedang ~66%)";
+    sugenoDecision = "Cukup Layak (Porsi Optimal ~90%)";
   } else if (sugenoScore >= 0.35f) {
-    sugenoDecision = "Waspada Air (Porsi Ringan ~33%)";
+    sugenoDecision = "Waspada Air (~65%)";
   } else if (failsafeActive) {
-    sugenoDecision = "Failsafe Darurat (Porsi Minimal ~33%)";
+    sugenoDecision = "Failsafe Darurat (Porsi Minimal ~55%)";
   } else if (tempForFuzzy > fishTempMax + 2.5f) {
-    sugenoDecision = "Tunda Pakan: Suhu Air Terlalu Hangat";
+    sugenoDecision = "Waspada Kritis (~55%): Suhu Air Terlalu Hangat";
   } else if (tempForFuzzy < fishTempMin - 2.0f) {
-    sugenoDecision = "Tunda Pakan: Suhu Air Terlalu Dingin";
+    sugenoDecision = "Waspada Kritis (~55%): Suhu Air Terlalu Dingin";
   } else if (turbForFuzzy > fishTurbidityMax + 15.0f) {
-    sugenoDecision = "Tunda Pakan: Air Kolam Terlalu Keruh";
+    sugenoDecision = "Waspada Kritis (~55%): Air Kolam Terlalu Keruh";
   } else {
-    sugenoDecision = "Tunda Pakan: Air Kolam Keruh";
+    sugenoDecision = "Waspada Kritis (~55%): Air Kolam Keruh";
   }
 }
 
 /**
  * Menentukan jumlah siklus gerakan servo (1-3) berdasarkan skor Fuzzy Sugeno
- * 0 = tunda sementara (menunggu kondisi air membaik atau batas failsafe 24 jam)
  */
 uint8_t getFuzzyTargetCycles(float score) {
   if (score >= 0.75f) return SERVO_CYCLES_COUNT; // Porsi penuh (3 siklus)
-  if (score >= 0.50f) return 2;                  // Porsi sedang (2 siklus)
-  if (score >= 0.35f) return 1;                  // Porsi ringan waspada (1 siklus)
-  return 0;                                      // Tunda sementara (< 0.35)
+  if (score >= 0.50f) return 2;                  // Porsi optimal (2 siklus)
+  if (score >= 0.35f) return 2;                  // Waspada air (2 siklus)
+  return 1;                                      // Tetap ikuti jadwal user dengan porsi minimal (1 siklus)
 }
 
 // ==============================================================================
@@ -349,11 +370,11 @@ void triggerFeederAction(uint32_t now, uint32_t durationMs, const char* reason, 
     Serial.printf("[Feeder] PERINGATAN: Stok pakan rendah (%.1f%%), tetap menjalankan perintah manual.\n", foodLevelPercent);
   }
 
-  // Pengaman hardware: pastikan ada jeda minimal 5 jam antar pemberian pakan jika bukan bypass
+  // Pengaman hardware: pastikan ada jeda minimal 5 menit antar pemberian pakan jika bukan bypass
   if (!bypassCooldown && lastFeedAt > 0 && (now - lastFeedAt < FEED_INTERVAL_MS)) {
     uint32_t remainingMs = FEED_INTERVAL_MS - (now - lastFeedAt);
-    uint32_t remMin = remainingMs / 60000UL;
-    Serial.printf("[Feeder] Ditolak: Jeda 5 jam masih berlangsung (%lu menit tersisa). Menghindari overfeeding.\n", remMin);
+    uint32_t remSec = (remainingMs + 999UL) / 1000UL;
+    Serial.printf("[Feeder] Ditolak: Jeda 5 menit masih berlangsung (%lu detik tersisa). Menghindari overfeeding.\n", remSec);
     return;
   }
 
@@ -420,31 +441,80 @@ void updateFeeder(uint32_t now) {
     return;
   }
 
-  // Pakan Otomatis berdasarkan Siklus Waktu, Porsi Bertingkat Fuzzy Sugeno & Failsafe 24 Jam
+  // Pakan Otomatis & Fuzzy Sugeno mengikuti Jadwal yang dimasukkan User pada Web Dashboard
   if (!isfinite(turbidityAdc) || !isfinite(foodLevelPercent)) return;
   if (foodLevelPercent <= STOCK_MIN_PERCENT) return;
 
-  const bool firstCycle = (lastFeedAt == 0);
-  if (!firstCycle && (now - lastFeedAt < FEED_INTERVAL_MS)) return;
+  time_t nowEpoch = time(nullptr);
+  if (nowEpoch < 1700000000L) return; // Menunggu sinkronisasi jam NTP (non-blocking)
+  struct tm timeinfo;
+  localtime_r(&nowEpoch, &timeinfo);
 
+  char currentHM[6];
+  snprintf(currentHM, sizeof(currentHM), "%02d:%02d", timeinfo.tm_hour, timeinfo.tm_min);
+
+  // Hindari eksekusi/pengecekan berulang pada menit yang sama
+  if (strcmp(lastTriggeredScheduleHM, currentHM) == 0) return;
+
+  int matchedIdx = -1;
+  for (uint8_t i = 0; i < webScheduleCount; i++) {
+    if (webSchedules[i].enabled &&
+        webSchedules[i].hour == (uint8_t)timeinfo.tm_hour &&
+        webSchedules[i].minute == (uint8_t)timeinfo.tm_min) {
+      matchedIdx = i;
+      break;
+    }
+  }
+  if (matchedIdx < 0) return;
+
+  // Tandai menit ini sudah dievaluasi
+  strncpy(lastTriggeredScheduleHM, currentHM, sizeof(lastTriggeredScheduleHM));
+  lastTriggeredScheduleHM[5] = '\0';
+
+  // Jika baru saja dipicu oleh Web Dashboard dalam 90 detik terakhir, jangan pakan ganda
+  if (lastFeedAt > 0 && (now - lastFeedAt < 90000UL)) {
+    Serial.printf("[Jadwal %s] Dilewati: pakan baru saja dijalankan oleh trigger web.\n", currentHM);
+    return;
+  }
+
+  const uint16_t baseGrams = max((uint16_t)25, webSchedules[matchedIdx].grams);
   const uint8_t targetCycles = getFuzzyTargetCycles(sugenoScore);
+  const float rate = (feederGramPerSec >= 0.5f) ? feederGramPerSec : 10.0f;
+
   if (targetCycles > 0) {
     fuzzyDelayStartedAt = 0;
-    const uint32_t autoDurationMs = (DEFAULT_SERVO_OPEN_MS * targetCycles) / SERVO_CYCLES_COUNT;
-    const char* feedReason = (targetCycles == SERVO_CYCLES_COUNT)
-      ? "Otomatis Fuzzy (Porsi Penuh)"
-      : (targetCycles == 2 ? "Otomatis Fuzzy (Porsi Sedang)" : "Otomatis Fuzzy (Porsi Ringan)");
-    triggerFeederAction(now, autoDurationMs, feedReason, false, targetCycles);
+    float ratio = 0.55f;
+    const char* feedReason = "Jadwal Web + Fuzzy (Porsi Minimal)";
+    if (sugenoScore >= 0.75f) {
+      ratio = 1.20f;
+      feedReason = "Jadwal Web + Fuzzy (Porsi Penuh 120%)";
+    } else if (sugenoScore >= 0.50f) {
+      ratio = 0.90f;
+      feedReason = "Jadwal Web + Fuzzy (Porsi Optimal ~90%)";
+    } else if (sugenoScore >= 0.35f) {
+      ratio = 0.65f;
+      feedReason = "Jadwal Web + Fuzzy (Waspada Air ~65%)";
+    }
+    const long adjustedGrams = max(12L, lroundf(baseGrams * ratio));
+    const uint32_t autoDurationMs = (uint32_t)((adjustedGrams / rate) * 1000.0f);
+    Serial.printf("[Jadwal %s] Menjalankan pakan Fuzzy %ld unit (~%.2f detik, %u siklus).\n",
+                  currentHM, adjustedGrams, autoDurationMs / 1000.0f, targetCycles);
+    triggerFeederAction(now, autoDurationMs, feedReason, true, targetCycles);
   } else {
     // Skor < 0.35: tunda sementara, namun pantau durasi agar tidak melebihi batas maksimal puasa (24 jam)
     if (fuzzyDelayStartedAt == 0) {
       fuzzyDelayStartedAt = (now == 0) ? 1UL : now;
-      Serial.printf("[Fuzzy] Pakan ditunda sementara (Skor %.2f < 0.35). Timer failsafe 24 jam dimulai.\n", sugenoScore);
+      Serial.printf("[Jadwal %s] Pakan ditunda sementara oleh Fuzzy Sugeno (Skor %.2f < 0.35). Timer failsafe 24 jam dimulai.\n",
+                    currentHM, sugenoScore);
     } else if ((now - fuzzyDelayStartedAt) >= MAX_FEED_DELAY_MS) {
       fuzzyDelayStartedAt = 0;
-      const uint32_t emergencyDurationMs = DEFAULT_SERVO_OPEN_MS / SERVO_CYCLES_COUNT;
-      Serial.printf("[Fuzzy Failsafe] Penundaan melebihi 24 jam (Skor %.2f). Mengeluarkan porsi darurat 1 siklus!\n", sugenoScore);
-      triggerFeederAction(now, emergencyDurationMs, "Failsafe Darurat Fuzzy (24 Jam)", false, 1);
+      const long emergencyGrams = max(5L, lroundf(baseGrams / 3.0f));
+      const uint32_t emergencyDurationMs = (uint32_t)((emergencyGrams / rate) * 1000.0f);
+      Serial.printf("[Jadwal %s | Fuzzy Failsafe] Penundaan melebihi 24 jam (Skor %.2f). Mengeluarkan porsi darurat %ld g (1 siklus)!\n",
+                    currentHM, sugenoScore, emergencyGrams);
+      triggerFeederAction(now, emergencyDurationMs, "Jadwal Web + Failsafe Darurat (24 Jam)", true, 1);
+    } else {
+      Serial.printf("[Jadwal %s] Masih ditunda oleh Fuzzy Sugeno (Skor %.2f < 0.35).\n", currentHM, sugenoScore);
     }
   }
 }
@@ -621,6 +691,101 @@ void checkFirebaseFishProfile() {
         if (updated) {
           Serial.printf("[Profil Ikan] Sinkron Firebase: %s | Suhu Ideal: %.1f-%.1f C | Batas Keruh Maks: %.0f%% | Kalibrasi: %.1f g/detik\n",
                         activeFishName.c_str(), fishTempMin, fishTempMax, fishTurbidityMax, feederGramPerSec);
+        }
+      }
+    }
+    http.end();
+  }
+}
+
+void initNtpClock() {
+  if (ntpTimeInitialized || WiFi.status() != WL_CONNECTED) return;
+  configTime(NTP_GMT_OFFSET_SEC, 0, "pool.ntp.org", "time.nist.gov", "time.google.com");
+  ntpTimeInitialized = true;
+  Serial.printf("[NTP] Sinkronisasi jam waktu lokal dimulai (UTC%+ld).\n", NTP_GMT_OFFSET_SEC / 3600L);
+}
+
+/**
+ * Mengambil daftar jadwal pakan otomatis yang dimasukkan user dari Firebase /pond/schedules.json
+ */
+void checkFirebaseSchedules() {
+  if (WiFi.status() != WL_CONNECTED || FIREBASE_URL[0] == '\0') return;
+
+  WiFiClientSecure client;
+  if (FIREBASE_ROOT_CA != nullptr && strlen(FIREBASE_ROOT_CA) > 0) {
+    client.setCACert(FIREBASE_ROOT_CA);
+  } else {
+    client.setInsecure();
+  }
+
+  HTTPClient http;
+  http.setTimeout(4000);
+  String url = String(FIREBASE_URL) + "/pond/schedules.json";
+  if (FIREBASE_AUTH_TOKEN[0] != '\0') {
+    url += "?auth=" + String(FIREBASE_AUTH_TOKEN);
+  }
+
+  if (http.begin(client, url)) {
+    int httpCode = http.GET();
+    if (httpCode == HTTP_CODE_OK) {
+      String payload = http.getString();
+      if (payload.length() > 2 && payload != "null") {
+        FeedScheduleItem parsed[MAX_WEB_SCHEDULES];
+        uint8_t parsedCount = 0;
+
+        int pos = 0;
+        while (pos < (int)payload.length() && parsedCount < MAX_WEB_SCHEDULES) {
+          int objStart = payload.indexOf('{', pos);
+          if (objStart < 0) break;
+          int objEnd = payload.indexOf('}', objStart);
+          if (objEnd < 0) break;
+
+          String obj = payload.substring(objStart, objEnd + 1);
+          String timeStr = parseJsonString(obj, "time");
+          long gramsVal = parseJsonInt(obj, "grams");
+          bool isEnabled = (obj.indexOf("\"enabled\":false") < 0 && obj.indexOf("\"enabled\": false") < 0);
+
+          int colonIdx = timeStr.indexOf(':');
+          if (colonIdx > 0) {
+            int hh = timeStr.substring(0, colonIdx).toInt();
+            int mm = timeStr.substring(colonIdx + 1).toInt();
+            if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+              parsed[parsedCount].hour = (uint8_t)hh;
+              parsed[parsedCount].minute = (uint8_t)mm;
+              parsed[parsedCount].grams = (gramsVal >= 5 && gramsVal <= 500) ? (uint16_t)gramsVal : 25;
+              parsed[parsedCount].enabled = isEnabled;
+              parsedCount++;
+            }
+          }
+          pos = objEnd + 1;
+        }
+
+        if (parsedCount > 0) {
+          bool changed = (parsedCount != webScheduleCount);
+          if (!changed) {
+            for (uint8_t i = 0; i < parsedCount; i++) {
+              if (parsed[i].hour != webSchedules[i].hour ||
+                  parsed[i].minute != webSchedules[i].minute ||
+                  parsed[i].grams != webSchedules[i].grams ||
+                  parsed[i].enabled != webSchedules[i].enabled) {
+                changed = true;
+                break;
+              }
+            }
+          }
+
+          if (changed) {
+            webScheduleCount = parsedCount;
+            for (uint8_t i = 0; i < parsedCount; i++) {
+              webSchedules[i] = parsed[i];
+            }
+            Serial.printf("[Jadwal Web] Sinkronisasi %u jadwal dari Firebase:\n", webScheduleCount);
+            for (uint8_t i = 0; i < webScheduleCount; i++) {
+              Serial.printf("  - %02u:%02u | %u g | %s\n",
+                            webSchedules[i].hour, webSchedules[i].minute, webSchedules[i].grams,
+                            webSchedules[i].enabled ? "AKTIF" : "NONAKTIF");
+            }
+          }
         }
       }
     }
@@ -908,17 +1073,60 @@ uint8_t detectOledI2CAddress() {
 void renderFishAnimation() {
   if (!oledAvailable) return;
 
-  display.clearDisplay();
+  // Salin variabel status ke lokal agar konsisten selama render 1 frame (Core 0)
+  const bool isFeedingNow = feeding;
+  const uint32_t nowMs = millis();
+  const uint32_t lastFeedNow = lastFeedAt;
+  const float tempNow = waterC;
+  const bool tempOkNow = tempSensorOk;
+  const float turbNow = turbidityNtu;
+  const float foodPctNow = foodLevelPercent;
+  const float minTempNow = fishTempMin;
+  const float maxTempNow = fishTempMax;
+  const float maxTurbNow = fishTurbidityMax;
 
-  // Gelombang permukaan air bergerak halus di bagian atas
+  display.clearDisplay();
+  display.setTextSize(1);
+  display.setTextWrap(false);
+  display.setTextColor(SSD1306_WHITE);
+
+  // 1. Baris Status Atas (Y: 0..8): Suhu Air, Kekeruhan Air, Level Pakan
+  char bufTemp[12];
+  if (tempOkNow && isfinite(tempNow)) {
+    snprintf(bufTemp, sizeof(bufTemp), "S:%.1fC", tempNow);
+  } else {
+    snprintf(bufTemp, sizeof(bufTemp), "S:--.-C");
+  }
+  char bufTurb[10];
+  if (isfinite(turbNow)) {
+    snprintf(bufTurb, sizeof(bufTurb), "K:%d%%", (int)lroundf(turbNow));
+  } else {
+    snprintf(bufTurb, sizeof(bufTurb), "K:--%%");
+  }
+  char bufStock[10];
+  if (isfinite(foodPctNow)) {
+    snprintf(bufStock, sizeof(bufStock), "P:%d%%", (int)lroundf(foodPctNow));
+  } else {
+    snprintf(bufStock, sizeof(bufStock), "P:--%%");
+  }
+
+  display.setCursor(0, 0);
+  display.print(bufTemp);
+  display.setCursor(50, 0);
+  display.print(bufTurb);
+  display.setCursor(92, 0);
+  display.print(bufStock);
+
+  // 2. Gelombang permukaan air bergerak halus di bawah header (Y: 11..12)
   for (int16_t x = -10; x < OLED_WIDTH; x += 10) {
     int16_t wx = x + ((fishAnimStep * 2) % 10);
-    int16_t waveY = 8 + (((x / 10 + (fishAnimStep / 2)) % 2 == 0) ? 0 : 1);
+    int16_t waveY = 11 + (((x / 10 + (fishAnimStep / 2)) % 2 == 0) ? 0 : 1);
     display.drawLine(wx, waveY, wx + 6, waveY, SSD1306_WHITE);
   }
 
-  const bool isFeedingNow = feeding;
-  int16_t fishY = 28 + SWIM_BOB_Y[fishAnimStep % 16];
+  // 3. Zona Berenang Ikan (Y: 16..48)
+  int16_t fishY = 26 + SWIM_BOB_Y[fishAnimStep % 16];
+  const bool justFed = (!isFeedingNow && lastFeedNow > 0 && (nowMs - lastFeedNow < 20000UL));
 
   if (isFeedingNow) {
     // Gambar butiran pakan jatuh dari atas menuju mulut ikan
@@ -927,7 +1135,9 @@ void renderFishAnimation() {
     int16_t mouthY = fishY + 6;
 
     for (uint8_t i = 0; i < PELLET_COUNT; i++) {
-      display.fillCircle(pelletX[i], pelletY[i], 1, SSD1306_WHITE);
+      if (pelletY[i] >= 14 && pelletY[i] <= 48) {
+        display.fillCircle(pelletX[i], pelletY[i], 1, SSD1306_WHITE);
+      }
       if (abs(pelletX[i] - mouthX) <= 10 && abs(pelletY[i] - mouthY) <= 8) {
         pelletNearMouth = true;
       }
@@ -957,10 +1167,69 @@ void renderFishAnimation() {
       int16_t b1Y = fishY + 4 - ((fishAnimStep % 8) * 2);
       int16_t b2Y = fishY - 1 - (((fishAnimStep + 3) % 8) * 2);
       int16_t b3Y = fishY - 6 - (((fishAnimStep + 6) % 8) * 2);
-      if (b1Y > 11) display.drawCircle(bubbleBaseX + wobble, b1Y, 1, SSD1306_WHITE);
-      if (b2Y > 11) display.drawCircle(bubbleBaseX + 3 - wobble, b2Y, 1, SSD1306_WHITE);
-      if (b3Y > 11) display.drawCircle(bubbleBaseX + 5 + wobble, b3Y, 2, SSD1306_WHITE);
+      if (b1Y > 14) display.drawCircle(bubbleBaseX + wobble, b1Y, 1, SSD1306_WHITE);
+      if (b2Y > 14) display.drawCircle(bubbleBaseX + 3 - wobble, b2Y, 1, SSD1306_WHITE);
+      if (b3Y > 14) display.drawCircle(bubbleBaseX + 5 + wobble, b3Y, 2, SSD1306_WHITE);
     }
+
+    // Gelembung ucapan kecil di atas ikan saat baru selesai makan
+    if (justFed && fishPosX >= 4 && fishPosX <= OLED_WIDTH - 36) {
+      int16_t tagY = max((int16_t)14, (int16_t)(fishY - 9));
+      display.setCursor(fishPosX + 2, tagY);
+      display.print("NYAM!");
+    }
+  }
+
+  // 4. Baris Pemberitahuan Status Ikan di Bawah (Y: 52..63)
+  char notifText[24];
+  bool highlightNotif = false;
+
+  if (isFeedingNow) {
+    snprintf(notifText, sizeof(notifText), "Ikan sedang makan...");
+    highlightNotif = true;
+  } else if (justFed) {
+    snprintf(notifText, sizeof(notifText), "SUDAH MAKAN (Kenyang)");
+    highlightNotif = true;
+  } else {
+    const uint8_t phase = (uint8_t)((nowMs / 3500UL) % 2UL);
+    if (phase == 0) {
+      if (lastFeedNow > 0) {
+        uint32_t elapsedSec = (nowMs - lastFeedNow) / 1000UL;
+        if (elapsedSec < 60UL) {
+          snprintf(notifText, sizeof(notifText), "Sudah makan (<1m)");
+        } else if (elapsedSec < 3600UL) {
+          snprintf(notifText, sizeof(notifText), "Sudah makan (%lum)", elapsedSec / 60UL);
+        } else {
+          snprintf(notifText, sizeof(notifText), "Sudah makan (%luj)", elapsedSec / 3600UL);
+        }
+      } else {
+        snprintf(notifText, sizeof(notifText), "Menunggu jadwal makan");
+      }
+    } else {
+      if (!tempOkNow || !isfinite(tempNow)) {
+        snprintf(notifText, sizeof(notifText), "Cek sensor suhu GPIO4");
+      } else if (tempNow > maxTempNow + 2.5f) {
+        snprintf(notifText, sizeof(notifText), "Air Hangat (>%.0fC)!", maxTempNow);
+      } else if (tempNow < minTempNow - 2.0f) {
+        snprintf(notifText, sizeof(notifText), "Air Dingin (<%.0fC)!", minTempNow);
+      } else if (isfinite(turbNow) && turbNow > maxTurbNow) {
+        snprintf(notifText, sizeof(notifText), "Air Keruh (%d%%)!", (int)lroundf(turbNow));
+      } else {
+        snprintf(notifText, sizeof(notifText), "Air Ideal & Nyaman");
+      }
+    }
+  }
+
+  if (highlightNotif) {
+    display.fillRect(0, 52, OLED_WIDTH, 12, SSD1306_WHITE);
+    display.setTextColor(SSD1306_BLACK);
+    display.setCursor(2, 54);
+    display.print(notifText);
+    display.setTextColor(SSD1306_WHITE);
+  } else {
+    display.drawFastHLine(0, 52, OLED_WIDTH, SSD1306_WHITE);
+    display.setCursor(0, 55);
+    display.print(notifText);
   }
 
   display.display();
@@ -984,20 +1253,20 @@ void oledAnimTask(void* pvParameters) {
 
         if (biteFlashTicks > 0) biteFlashTicks--;
 
-        int16_t fishY = 28 + SWIM_BOB_Y[fishAnimStep % 16];
+        int16_t fishY = 26 + SWIM_BOB_Y[fishAnimStep % 16];
         int16_t mouthX = fishPosX + FISH_BMP_WIDTH - 2;
         int16_t mouthY = fishY + 6;
 
-        // Gerakkan butiran pakan jatuh ke bawah
+        // Gerakkan butiran pakan jatuh ke bawah di dalam zona berenang (Y: 14..48)
         for (uint8_t i = 0; i < PELLET_COUNT; i++) {
           pelletY[i] += 2 + (i % 2);
-          // Jika pakan masuk ke mulut ikan atau melewati dasar, reset ke atas
+          // Jika pakan masuk ke mulut ikan atau melewati dasar zona berenang, reset ke atas
           bool eaten = (abs(pelletX[i] - mouthX) <= 7 && abs(pelletY[i] - mouthY) <= 6);
           if (eaten) {
             biteFlashTicks = 3;
           }
-          if (eaten || pelletY[i] > OLED_HEIGHT - 4) {
-            pelletY[i] = 2 + (i * 3);
+          if (eaten || pelletY[i] > 48) {
+            pelletY[i] = 14 + (i * 2);
             pelletX[i] = 80 + ((fishAnimStep * 5 + i * 7) % 20);
           }
         }
@@ -1125,7 +1394,9 @@ void setup() {
     Serial.print("Alamat IP ESP32: http://");
     Serial.println(WiFi.localIP());
     wasWifiConnected = true;
+    initNtpClock();
     checkFirebaseFishProfile();
+    checkFirebaseSchedules();
     clearStaleFirebaseFeedTrigger("boot");
   } else {
     Serial.println("\nWiFi belum terhubung. Melanjutkan dalam mode offline.");
@@ -1145,6 +1416,7 @@ void loop() {
   if (WiFi.status() == WL_CONNECTED) {
     if (!wasWifiConnected) {
       wasWifiConnected = true;
+      initNtpClock();
       if (wifiLostAt > 0 && (now - wifiLostAt >= 15000UL)) {
         clearStaleFirebaseFeedTrigger("reconnect WiFi");
       }
@@ -1206,6 +1478,12 @@ void loop() {
   if (now - lastCheckFishProfileAt >= 10000UL) {
     lastCheckFishProfileAt = now;
     checkFirebaseFishProfile();
+  }
+
+  // 7. Sinkronkan daftar jadwal pakan user dari Firebase setiap 15 detik
+  if (now - lastCheckSchedulesAt >= 15000UL) {
+    lastCheckSchedulesAt = now;
+    checkFirebaseSchedules();
   }
 
   delay(5);
