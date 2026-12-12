@@ -1,0 +1,1721 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ambajaya Fish — Mode Expo (Monitoring &amp; AR)</title>
+  <link rel="icon" type="image/png" href="Logo/favicon.png">
+  <!-- Google Fonts: Inter untuk tampilan modern, rapi, dan mudah dibaca -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // Deteksi tema latar hitam/putih tersimpan sebelum rendering agar tidak ada kedipan
+    (function () {
+      try {
+        const savedTheme = localStorage.getItem('theme');
+        if (savedTheme === 'dark') {
+          document.documentElement.classList.add('dark-theme');
+        }
+      } catch (e) { }
+    })();
+  </script>
+</head>
+
+<body>
+
+  <!-- Layar Intro / Splash Screen Pembuka (Full Screen + Animasi Logo Fade In) -->
+  <div id="introSplash" class="intro-splash">
+    <!-- Video Animasi Logo Layar Penuh -->
+    <video id="introVideo" class="intro-bg-video" autoplay muted playsinline preload="auto">
+      <source src="Logo/intro_video.mp4" type="video/mp4">
+      <source src="WhatsApp%20Video%202026-11-09%20at%2018.06.16.mp4" type="video/mp4">
+      Browser Anda tidak mendukung pemutar video HTML5.
+    </video>
+
+    <!-- Overlay Gradasi Halus -->
+    <div class="intro-overlay"></div>
+
+    <!-- Konten Intro Layar Penuh dengan Animasi Logo Fade In -->
+    <div class="intro-content">
+      <div class="intro-branding">
+        <h1 class="intro-title">Ambajaya Fish</h1>
+        <p class="intro-subtitle">Sistem Pakan &amp; Pemantau Air Kolam</p>
+      </div>
+
+      <!-- Progress Bar Memuat Sistem -->
+      <div class="intro-progress-container">
+        <div class="intro-progress-bar" id="introProgressBar"></div>
+      </div>
+      <p class="intro-status" id="introStatusText">Memeriksa kesiapan sistem kolam...</p>
+    </div>
+  </div>
+
+  <!-- Header Aplikasi -->
+  <header class="app-header">
+    <div class="header-container">
+      <div class="brand">
+        <!-- Tombol Menu Drawer (Garis Tiga / Hamburger) -->
+        <button type="button" class="drawer-toggle-btn" id="btnOpenDrawer" aria-label="Buka Menu Navigasi"
+          aria-controls="navDrawer" aria-expanded="false" title="Menu Navigasi">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+
+        <div class="brand-icon" id="brandHomeBtn" title="Kembali ke Dashboard Ambajaya Fish">
+          <img src="Logo/ambajaya_logo.png" alt="Logo Ambajaya Fish" class="brand-logo-img">
+        </div>
+        <div>
+          <h1 class="brand-title">Ambajaya Fish</h1>
+          <p class="brand-subtitle">Sistem Pakan & Pemantau Air Kolam</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <!-- Switch Latar Hitam dan Putih (Dark / Light Theme Toggle) -->
+        <button class="theme-toggle-btn" id="themeToggleBtn" type="button" aria-label="Ganti Latar Gelap / Terang"
+          title="Beralih Tema Latar Hitam / Putih">
+          <span class="theme-icon-wrap" aria-hidden="true">
+            <span class="theme-icon-sun">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
+                stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="4"></circle>
+                <path
+                  d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41">
+                </path>
+              </svg>
+            </span>
+            <span class="theme-icon-moon">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+              </svg>
+            </span>
+          </span>
+          <span class="theme-toggle-text" id="themeToggleText">Latar Hitam</span>
+          <span class="theme-toggle-track">
+            <span class="theme-toggle-thumb"></span>
+          </span>
+        </button>
+
+        <!-- Status Koneksi -->
+        <div class="connection-status" id="connectionBadge">
+          <span class="status-dot checking"></span>
+          <span id="connectionText">Memeriksa ESP32...</span>
+        </div>
+        <!-- Tombol Pengaturan Alat / Arduino -->
+        <button class="btn btn-outline btn-icon-only" id="btnOpenSettings" title="Pengaturan Alat"
+          aria-label="Pengaturan Alat">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path
+              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z">
+            </path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Navigation Drawer (Sidebar Kiri) -->
+  <div class="drawer-backdrop" id="drawerBackdrop" aria-hidden="true"></div>
+  <aside class="nav-drawer" id="navDrawer" aria-label="Menu Navigasi Utama" aria-hidden="true">
+    <div class="drawer-header">
+      <div class="drawer-brand">
+        <div class="drawer-brand-icon">
+          <img src="Logo/ambajaya_logo.png" alt="Logo Ambajaya Fish" class="brand-logo-img">
+        </div>
+        <div>
+          <div class="drawer-brand-title">Ambajaya Fish</div>
+          <div class="drawer-brand-sub">Menu Kontrol Kolam</div>
+        </div>
+      </div>
+      <button type="button" class="drawer-close-btn" id="btnCloseDrawer" aria-label="Tutup Menu" title="Tutup Menu">
+        &times;
+      </button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="drawer-section-label">Menu Utama</div>
+      <nav class="drawer-nav-list">
+        <button type="button" class="drawer-nav-item active" data-nav-view="dashboard">
+          <span class="drawer-nav-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="9" rx="1.5"></rect>
+              <rect x="14" y="3" width="7" height="5" rx="1.5"></rect>
+              <rect x="14" y="12" width="7" height="9" rx="1.5"></rect>
+              <rect x="3" y="16" width="7" height="5" rx="1.5"></rect>
+            </svg>
+          </span>
+          <span class="drawer-nav-text">
+            <strong>Dashboard</strong>
+            <small>Status, pakan manual, jadwal &amp; diagram</small>
+          </span>
+        </button>
+
+        <button type="button" class="drawer-nav-item" data-nav-view="water-report">
+          <span class="drawer-nav-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="16" y1="13" x2="8" y2="13"></line>
+              <line x1="16" y1="17" x2="8" y2="17"></line>
+            </svg>
+          </span>
+          <span class="drawer-nav-text">
+            <strong>Laporan Air &amp; Fuzzy</strong>
+            <small>Analisis air &amp; riwayat sensor</small>
+          </span>
+        </button>
+
+        <button type="button" class="drawer-nav-item" data-nav-view="fish-info">
+          <span class="drawer-nav-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"></circle>
+              <line x1="12" y1="16" x2="12" y2="12"></line>
+              <line x1="12" y1="8" x2="12.01" y2="8"></line>
+            </svg>
+          </span>
+          <span class="drawer-nav-text">
+            <strong>Tipe Ikan &amp; Info Sistem</strong>
+            <small>Profil ikan &amp; spesifikasi kolam</small>
+          </span>
+        </button>
+
+        <button type="button" class="drawer-nav-item" data-nav-view="ar-camera">
+          <span class="drawer-nav-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+              <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+              <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+              <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+              <path d="M12 8l4 2.3v4.4L12 17l-4-2.3v-4.4L12 8z"></path>
+              <path d="M12 12.5V17"></path>
+              <path d="M12 12.5l4-2.2"></path>
+              <path d="M12 12.5l-4-2.2"></path>
+            </svg>
+          </span>
+          <span class="drawer-nav-text">
+            <strong>Kamera AR Ikan</strong>
+            <small>Scan QR &amp; kartu AR info ikan</small>
+          </span>
+        </button>
+      </nav>
+
+      <div class="drawer-divider"></div>
+      <div class="drawer-section-label">Perangkat &amp; Panduan</div>
+      <nav class="drawer-nav-list">
+        <button type="button" class="drawer-nav-item" id="drawerBtnIotGuide">
+          <span class="drawer-nav-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path
+                d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z">
+              </path>
+            </svg>
+          </span>
+          <span class="drawer-nav-text">
+            <strong>Cara Pemasangan IoT</strong>
+            <small>Skema pinout &amp; wiring ESP32</small>
+          </span>
+        </button>
+
+        <button type="button" class="drawer-nav-item" id="drawerBtnSettings">
+          <span class="drawer-nav-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z">
+              </path>
+            </svg>
+          </span>
+          <span class="drawer-nav-text">
+            <strong>Pengaturan Alat</strong>
+            <small>Koneksi Firebase &amp; IP ESP32</small>
+          </span>
+        </button>
+      </nav>
+    </div>
+  </aside>
+
+  <!-- Konten Utama (Multi-View berbasis Drawer) -->
+  <main class="main-container">
+
+    <!-- ======================================================
+         VIEW 1: DASHBOARD (Kontrol Kolam Ikan)
+         ====================================================== -->
+    <div class="app-view active" id="view-dashboard" data-view="dashboard">
+
+      <!-- Header Ringkas Dashboard -->
+      <section class="overview-banner dashboard-hero">
+        <div class="dashboard-hero-top">
+          <h2 id="greetingTitle">Kontrol Kolam Ikan</h2>
+          <p id="currentDateTime">Memuat waktu sistem...</p>
+        </div>
+        <div class="dashboard-hero-bar">
+          <div class="quick-pill quick-pill-fish" id="quickPillFish" style="cursor: pointer;" title="Klik untuk mengelola tipe ikan">
+            <span class="quick-pill-thumb-wrap" id="activeFishPillThumbWrap">
+              <img src="image/ikan_koki.jpeg" alt="Ikan Koki" class="quick-pill-thumb" id="activeFishPillThumb">
+            </span>
+            <span class="pill-label">Tipe Ikan:</span>
+            <span class="pill-value" id="activeFishPillText">Ikan Koki</span>
+          </div>
+          <div class="quick-pill">
+            <span class="pill-label">Jadwal Berikutnya:</span>
+            <span class="pill-value" id="nextFeedScheduleBadge">Memuat...</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Kartu Parameter Utama (4 Kolom Sejajar) -->
+      <section class="cards-grid">
+
+        <!-- Kartu 1: Suhu Air -->
+        <div class="metric-card" id="cardSuhu">
+          <div class="metric-header">
+            <span class="metric-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"></path>
+              </svg>
+            </span>
+            <span class="metric-title">Suhu Air</span>
+          </div>
+          <div class="metric-body">
+            <div class="metric-value-wrapper">
+              <span class="metric-value" id="tempValue">24.8</span>
+              <span class="metric-unit">°C</span>
+            </div>
+            <div class="status-pill status-safe" id="tempStatus">Ideal</div>
+          </div>
+          <div class="metric-footer">
+            <div class="range-bar-container range-bar-knob">
+              <div class="range-bar-fill" id="tempBar" style="width: 65%;"></div>
+            </div>
+            <div class="range-labels">
+              <span id="tempLabelCold">20°C</span>
+              <span id="tempLabelIdeal">Ideal</span>
+              <span id="tempLabelWarm">30°C</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Kartu 2: Kekeruhan Air -->
+        <div class="metric-card" id="cardKeruh">
+          <div class="metric-header">
+            <span class="metric-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+              </svg>
+            </span>
+            <span class="metric-title">Kekeruhan Air</span>
+          </div>
+          <div class="metric-body">
+            <div class="metric-value-wrapper">
+              <span class="metric-value" id="turbidityValue">0</span>
+              <span class="metric-unit">%</span>
+            </div>
+            <div class="status-pill status-safe" id="turbidityStatus">Air jernih</div>
+          </div>
+          <div class="metric-footer">
+            <div class="range-bar-container range-bar-knob">
+              <div class="range-bar-fill" id="turbidityBar" style="width: 8%;"></div>
+            </div>
+            <div class="range-labels">
+              <span id="turbLabelClear">0%</span>
+              <span id="turbLabelModerate">Jernih</span>
+              <span id="turbLabelDirty">100%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Kartu 3: Pakan Hari Ini -->
+        <div class="metric-card" id="cardPakanHariIni">
+          <div class="metric-header">
+            <span class="metric-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M7 4h10l1 3v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V7l1-3z"></path>
+                <path d="M9 4V2h6v2"></path>
+                <circle cx="10" cy="14" r="1"></circle>
+                <circle cx="14" cy="14" r="1"></circle>
+                <circle cx="12" cy="11.5" r="1"></circle>
+              </svg>
+            </span>
+            <span class="metric-title">Pakan Hari Ini</span>
+          </div>
+          <div class="metric-body">
+            <div class="metric-value-wrapper">
+              <span class="metric-value" id="feedTodayValue">0</span>
+              <span class="metric-unit">gram</span>
+            </div>
+            <div class="sub-indicator">
+              Target harian <strong id="feedTargetLabel">75 gram</strong>
+              <span class="sub-indicator-sep">&bull;</span>
+              <span id="feedCountToday">0 kali</span>
+            </div>
+          </div>
+          <div class="metric-footer">
+            <div class="inline-progress-row">
+              <div class="range-bar-container">
+                <div class="range-bar-fill" id="feedTodayBar" style="width: 0%;"></div>
+              </div>
+              <span class="inline-progress-pct" id="feedPercentToday">0%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Kartu 4: Kapasitas Pakan (Ultrasonik HC-SR04) -->
+        <div class="metric-card" id="cardKapasitasPakan">
+          <div class="metric-header">
+            <span class="metric-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+                stroke-linecap="round" stroke-linejoin="round">
+                <rect x="6" y="4" width="12" height="16" rx="2"></rect>
+                <line x1="6" y1="8" x2="18" y2="8"></line>
+                <line x1="9" y1="13" x2="15" y2="13"></line>
+                <line x1="10" y1="16" x2="14" y2="16"></line>
+              </svg>
+            </span>
+            <span class="metric-title">Kapasitas Pakan</span>
+          </div>
+          <div class="metric-body">
+            <div class="metric-value-wrapper">
+              <span class="metric-value" id="storageGrams">3.3</span>
+              <span class="metric-unit" id="storageUnit">cm</span>
+              <small id="storageDistanceBadge" class="metric-distance-badge" style="display: none;"></small>
+            </div>
+            <div class="sub-indicator">
+              Sisa pakan di tabung <span class="sub-indicator-muted" id="storageSensorInfo">(~306 / 360 gr)</span>
+            </div>
+            <div class="status-pill status-safe" id="storageStatus" style="display: none;">Kapasitas 85%</div>
+          </div>
+          <div class="metric-footer">
+            <div class="inline-progress-row">
+              <div class="range-bar-container">
+                <div class="range-bar-fill" id="storageBar" style="width: 85%;"></div>
+              </div>
+              <span class="inline-progress-pct" id="storagePercentRight">85%</span>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- Baris Tengah 2 Kolom Sejajar: Kiri (Jadwal Pakan Otomatis) | Kanan (Konsumsi Pakan) -->
+      <div class="dashboard-two-col dashboard-mid-row">
+
+        <!-- Panel Jadwal Pakan Otomatis -->
+        <section class="card panel-card" id="cardSchedulePanel">
+          <div class="card-header">
+            <h3>Jadwal Pakan Otomatis</h3>
+            <button class="btn btn-sm btn-outline-teal" id="btnToggleAddSchedule">+ Tambah jadwal</button>
+          </div>
+          <div class="card-body">
+            <!-- Form tambah jadwal (toggle) -->
+            <div class="add-schedule-box" id="addScheduleBox" style="display: none;">
+              <h4>Tambah Jadwal Baru</h4>
+              <div class="schedule-inputs">
+                <input type="time" id="newScheduleTime" value="12:00">
+                <select id="newScheduleGrams" class="schedule-grams-select" title="Pilih Takaran & Durasi Pakan">
+                  <option value="5">5 gram (0,5 detik)</option>
+                  <option value="9">9 gram (0,9 detik)</option>
+                  <option value="10">10 gram (1 detik)</option>
+                  <option value="25" selected>25 gram (2,5 detik)</option>
+                  <option value="50">50 gram (5 detik)</option>
+                  <option value="100">100 gram (10 detik)</option>
+                </select>
+                <button class="btn btn-primary btn-sm" id="btnSaveSchedule">Simpan</button>
+              </div>
+            </div>
+
+            <div class="schedule-list" id="scheduleListContainer">
+              <!-- Item jadwal dimasukkan via Javascript -->
+            </div>
+          </div>
+        </section>
+
+        <!-- Panel Konsumsi Pakan -->
+        <section class="card panel-card" id="cardFeedChart">
+          <div class="card-header">
+            <h3>Konsumsi Pakan</h3>
+            <div class="feed-chart-header-right">
+              <span class="target-pill-badge" id="feedChartTargetBadge">Target harian: 75 gram</span>
+              <div class="chart-tab-group" aria-label="Mode Grafik">
+                <button type="button" class="chart-tab-btn active" id="tabFeedBarChart"
+                  title="Tampilan Diagram Batang">Batang</button>
+                <button type="button" class="chart-tab-btn" id="tabFeedDonutChart"
+                  title="Tampilan Diagram Donut">Donut</button>
+              </div>
+            </div>
+          </div>
+          <div class="card-body feed-consumption-body">
+
+            <!-- Hidden/Compat summary hooks -->
+            <div class="sr-only" aria-hidden="true">
+              <span id="chartFeedTodayVal">0 detik</span>
+              <span id="chartFeedTodayGram">(~0 gram)</span>
+              <span id="chartFeedTargetVal">7,5 detik</span>
+              <span id="chartFeedTargetGram">(~75 gram)</span>
+              <span id="chartFeedPercentVal">0%</span>
+              <span id="chartFeedRemainingVal">Sisa: 7,5 detik</span>
+            </div>
+
+            <!-- Tampilan 1: Diagram Batang Horizontal Rapi -->
+            <div class="feed-chart-view" id="feedBarChartView">
+              <div class="feed-bars-container feed-bars-minimal" id="feedBarsContainer">
+                <!-- Di-render dinamis via JS -->
+              </div>
+            </div>
+
+            <!-- Tampilan 2: Diagram Lingkaran / Donut -->
+            <div class="feed-chart-view" id="feedDonutChartView" style="display: none;">
+              <div class="donut-chart-container">
+                <div class="donut-svg-wrapper">
+                  <svg class="donut-svg" viewBox="0 0 160 160">
+                    <circle class="donut-bg-ring" cx="80" cy="80" r="62" />
+                    <circle class="donut-progress-ring" id="donutProgressRing" cx="80" cy="80" r="62"
+                      stroke-dasharray="389.5" stroke-dashoffset="155.8" />
+                  </svg>
+                  <div class="donut-center-content">
+                    <span class="donut-percent" id="donutPercentText">0%</span>
+                    <span class="donut-label">Tercapai</span>
+                  </div>
+                </div>
+                <div class="donut-details">
+                  <div class="donut-detail-item">
+                    <span class="donut-indicator ring-color-done"></span>
+                    <div>
+                      <strong>Pakan Dikeluarkan:</strong>
+                      <span id="donutDoneText">0 detik (0 gr)</span>
+                    </div>
+                  </div>
+                  <div class="donut-detail-item">
+                    <span class="donut-indicator ring-color-remain"></span>
+                    <div>
+                      <strong>Sisa Menuju Target:</strong>
+                      <span id="donutRemainText">7,5 detik (75 gr)</span>
+                    </div>
+                  </div>
+                  <div class="donut-detail-item">
+                    <span class="donut-indicator ring-color-storage"></span>
+                    <div>
+                      <strong>Sisa Stok Tabung:</strong>
+                      <span id="donutStorageText">306 / 360 gr (85%)</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Footer Total Hari Ini (seperti referensi) -->
+            <div class="feed-consumption-total-row">
+              <span class="feed-total-label">Total hari ini</span>
+              <strong class="feed-total-value" id="feedChartTotalSummary">0 gram (0%)</strong>
+            </div>
+
+            <div class="feed-chart-footer-note" id="feedChartFooterNote" style="display: none;">
+              <span>Perbandingan konsumsi pakan ikan berada pada tingkat yang stabil sesuai jadwal.</span>
+            </div>
+
+          </div>
+        </section>
+
+      </div>
+
+      <!-- Baris Bawah 2 Kolom Sejajar: Kiri (Pemberian Pakan Manual) | Kanan (Status Perangkat) -->
+      <div class="dashboard-two-col dashboard-bottom-row">
+
+        <!-- Panel Pemberian Pakan Manual (Dikunci untuk Mode Expo) -->
+        <section class="card panel-card" id="cardManualFeed">
+          <div class="card-header card-header-clean">
+            <h3>Pemberian Pakan Manual</h3>
+            <span class="servo-lock-badge">Mode Expo</span>
+          </div>
+          <div class="card-body manual-feed-body">
+            <p class="section-desc">Kontrol aktuator servo dinonaktifkan pada versi Expo ini untuk mencegah pemberian pakan secara acak.</p>
+
+            <button class="btn btn-block btn-feed btn-servo-locked" id="btnDispenseFeed" type="button" disabled
+              aria-disabled="true" title="Kontrol servo dinonaktifkan pada mode Expo">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+              </svg>
+              <span>Kontrol Servo Dikunci (Mode Expo)</span>
+            </button>
+
+            <div class="servo-locked-notice" role="note">
+              Pemantauan sensor realtime, laporan Fuzzy Sugeno, profil Tipe Ikan, dan Kamera AR 3D tetap aktif sepenuhnya.
+            </div>
+
+            <!-- Box Indikator Jeda Pakan 5 Jam -->
+            <div class="feed-cooldown-box" id="feedCooldownBox" style="display: none;">
+              <div class="cooldown-header">
+                <strong>Jeda Pakan 5 Jam Sedang Aktif</strong>
+              </div>
+              <p class="cooldown-desc">
+                Pakan terakhir diberikan pada pukul <b id="cooldownLastTime">--:--</b>. Tombol pakan dikunci selama 5
+                jam untuk mencegah overfeeding dan menjaga kualitas air.
+              </p>
+              <div class="cooldown-badge">
+                Sisa Waktu Jeda: <strong id="cooldownTimerBadge">05j 00m 00d</strong>
+              </div>
+              <div class="cooldown-actions">
+                <button type="button" class="btn-link-subtle" id="btnResetCooldown"
+                  title="Reset jeda 5 jam untuk keperluan pengujian / demo">
+                  Reset Jeda (Khusus Uji Coba)
+                </button>
+              </div>
+            </div>
+
+            <!-- Status animasi saat mengeluarkan pakan -->
+            <div class="feed-action-progress" id="feedActionProgress" style="display: none;">
+              <div class="spinner"></div>
+              <span id="feedActionStatusText">Motor Servo berputar mengeluarkan pakan...</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Panel Status Perangkat (Realtime ESP32, Servo, Sensor) -->
+        <section class="card panel-card" id="cardDeviceStatus">
+          <div class="card-header card-header-clean">
+            <h3>Status Perangkat</h3>
+          </div>
+          <div class="card-body">
+            <div class="device-status-grid">
+              <!-- ESP32 -->
+              <div class="device-tile">
+                <div class="device-tile-icon" aria-hidden="true">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+                    <rect x="9.5" y="9.5" width="5" height="5" rx="0.7"></rect>
+                    <line x1="9" y1="2" x2="9" y2="6"></line>
+                    <line x1="12" y1="2" x2="12" y2="6"></line>
+                    <line x1="15" y1="2" x2="15" y2="6"></line>
+                    <line x1="9" y1="18" x2="9" y2="22"></line>
+                    <line x1="12" y1="18" x2="12" y2="22"></line>
+                    <line x1="15" y1="18" x2="15" y2="22"></line>
+                    <line x1="2" y1="9" x2="6" y2="9"></line>
+                    <line x1="2" y1="12" x2="6" y2="12"></line>
+                    <line x1="2" y1="15" x2="6" y2="15"></line>
+                    <line x1="18" y1="9" x2="22" y2="9"></line>
+                    <line x1="18" y1="12" x2="22" y2="12"></line>
+                    <line x1="18" y1="15" x2="22" y2="15"></line>
+                  </svg>
+                </div>
+                <div class="device-tile-info">
+                  <strong class="device-tile-name">ESP32</strong>
+                  <span class="device-tile-state">
+                    <span class="device-dot checking" id="devStatusEspDot"></span>
+                    <span id="devStatusEspText">Memeriksa</span>
+                  </span>
+                </div>
+              </div>
+
+              <!-- Servo -->
+              <div class="device-tile">
+                <div class="device-tile-icon" aria-hidden="true">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="5" y="7" width="14" height="12" rx="2"></rect>
+                    <path d="M8 7V4.5a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 1 16 4.5V7"></path>
+                    <circle cx="12" cy="13" r="2.5"></circle>
+                    <line x1="3" y1="11" x2="5" y2="11"></line>
+                    <line x1="19" y1="11" x2="21" y2="11"></line>
+                  </svg>
+                </div>
+                <div class="device-tile-info">
+                  <strong class="device-tile-name">Servo</strong>
+                  <span class="device-tile-state">
+                    <span class="device-dot checking" id="devStatusServoDot"></span>
+                    <span id="devStatusServoText">Menunggu</span>
+                  </span>
+                </div>
+              </div>
+
+              <!-- Sensor -->
+              <div class="device-tile">
+                <div class="device-tile-icon" aria-hidden="true">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M5 10a9.5 9.5 0 0 1 14 0"></path>
+                    <path d="M8 13a5.5 5.5 0 0 1 8 0"></path>
+                    <rect x="7" y="16" width="10" height="4" rx="1.5"></rect>
+                    <line x1="10" y1="18" x2="14" y2="18"></line>
+                  </svg>
+                </div>
+                <div class="device-tile-info">
+                  <strong class="device-tile-name">Sensor</strong>
+                  <span class="device-tile-state">
+                    <span class="device-dot checking" id="devStatusSensorDot"></span>
+                    <span id="devStatusSensorText">Memeriksa</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+    </div>
+
+    <!-- ======================================================
+         VIEW 2: LAPORAN PEMANTAUAN AIR & FUZZY SUGENO
+         ====================================================== -->
+    <div class="app-view" id="view-water-report" data-view="water-report">
+      <div class="view-page-header view-page-header-split">
+        <div class="view-page-header-text">
+          <h2 class="view-page-title">Laporan Pemantauan Air &amp; Fuzzy Sugeno</h2>
+          <p class="view-page-subtitle">Ringkasan kondisi air, keputusan logika fuzzy, dan catatan riwayat pembacaan
+            sensor.</p>
+        </div>
+        <button type="button" class="btn btn-outline btn-open-history" id="btnOpenWaterHistory">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <polyline points="12 7 12 12 15 14"></polyline>
+          </svg>
+          <span>Riwayat Catatan Suhu</span>
+        </button>
+      </div>
+
+      <div class="view-single-panel">
+        <!-- Pemantauan Kualitas Air Berbasis Teks -->
+        <section class="card panel-card water-report-card">
+          <div class="card-header water-report-card-head">
+            <div class="report-title-group">
+              <span class="section-icon-circle" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                  <polyline points="8 15 10.5 12.5 12.5 14.5 16 11"></polyline>
+                </svg>
+              </span>
+              <div>
+                <h3>Laporan Pemantauan Air (Teks)</h3>
+                <p class="card-subhead">Ringkasan kondisi suhu &amp; kekeruhan dalam format teks yang mudah dipahami.
+                </p>
+              </div>
+            </div>
+          </div>
+          <div class="card-body">
+
+            <!-- Rangkuman Status Teks Terkini -->
+            <div class="water-text-summary-box">
+              <div class="summary-status-header">
+                <h4 id="waterStatusSummaryTitle">Kondisi Air Kolam Sangat Baik</h4>
+              </div>
+              <p class="summary-status-desc" id="waterStatusSummaryDesc">
+                Suhu air saat ini berada pada tingkat ideal dan air kolam terpantau jernih. Ikan nyaman, sehat, dan
+                dapat mengonsumsi pakan dengan baik.
+              </p>
+
+              <!-- 2x2 Kartu Detail Parameter (Gaya Referensi) -->
+              <div class="water-key-points">
+                <!-- 1. Suhu Air Terkini -->
+                <div class="key-point-item">
+                  <span class="kp-left-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"></path>
+                    </svg>
+                  </span>
+                  <div class="kp-center">
+                    <span class="point-label">SUHU AIR TERKINI</span>
+                    <div class="point-text" id="waterTempSummaryText">
+                      <span class="kp-value">24.8 °C</span>
+                      <span class="kp-note kp-safe">Sesuai Standar Ideal (20–24 °C)</span>
+                    </div>
+                  </div>
+                  <span class="point-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+                      <polyline points="16 7 22 7 22 13"></polyline>
+                    </svg>
+                  </span>
+                </div>
+
+                <!-- 2. Kekeruhan Terkini -->
+                <div class="key-point-item">
+                  <span class="kp-left-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+                    </svg>
+                  </span>
+                  <div class="kp-center">
+                    <span class="point-label">KEKERUHAN TERKINI</span>
+                    <div class="point-text" id="waterTurbSummaryText">
+                      <span class="kp-value">0%</span>
+                      <span class="kp-note kp-safe">Air Jernih (&lt; 25%)</span>
+                    </div>
+                  </div>
+                  <span class="point-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+                    </svg>
+                  </span>
+                </div>
+
+                <!-- 3. Level Tabung Pakan (HC-SR04) -->
+                <div class="key-point-item">
+                  <span class="kp-left-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M9 3h6"></path>
+                      <path d="M9 21h6"></path>
+                      <line x1="12" y1="3" x2="12" y2="21"></line>
+                      <line x1="12" y1="8" x2="15" y2="8"></line>
+                      <line x1="12" y1="12" x2="14.5" y2="12"></line>
+                      <line x1="12" y1="16" x2="15" y2="16"></line>
+                    </svg>
+                  </span>
+                  <div class="kp-center">
+                    <span class="point-label">LEVEL TABUNG PAKAN (HC-SR04)</span>
+                    <div class="point-text" id="waterUltrasonicSummaryText">
+                      <span class="kp-value">3.3 cm <small>(85% – 306/360gr)</small></span>
+                      <span class="kp-note kp-safe">Stok Pakan Siap &amp; Aman</span>
+                    </div>
+                  </div>
+                  <span class="point-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"></path>
+                      <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"></path>
+                      <circle cx="12" cy="12" r="2"></circle>
+                      <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"></path>
+                      <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"></path>
+                    </svg>
+                  </span>
+                </div>
+
+                <!-- 4. Keputusan Logika Fuzzy Sugeno -->
+                <div class="key-point-item">
+                  <span class="kp-left-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <path
+                        d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 1.98-3A2.5 2.5 0 0 1 9.5 2Z">
+                      </path>
+                      <path
+                        d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-1.98-3A2.5 2.5 0 0 0 14.5 2Z">
+                      </path>
+                    </svg>
+                  </span>
+                  <div class="kp-center">
+                    <span class="point-label">KEPUTUSAN LOGIKA FUZZY SUGENO</span>
+                    <div class="point-text" id="waterFuzzySummaryText">
+                      <span class="kp-value">Skor <span class="kp-score kp-safe">0.88</span></span>
+                      <span class="kp-note">Sangat Layak (Kondisi Kolam Prima)</span>
+                    </div>
+                  </div>
+                  <span class="point-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="5" y="5" width="14" height="14" rx="2"></rect>
+                      <rect x="9" y="9" width="6" height="6"></rect>
+                      <line x1="9" y1="2" x2="9" y2="5"></line>
+                      <line x1="15" y1="2" x2="15" y2="5"></line>
+                      <line x1="9" y1="19" x2="9" y2="22"></line>
+                      <line x1="15" y1="19" x2="15" y2="22"></line>
+                      <line x1="19" y1="9" x2="22" y2="9"></line>
+                      <line x1="19" y1="15" x2="22" y2="15"></line>
+                      <line x1="2" y1="9" x2="5" y2="9"></line>
+                      <line x1="2" y1="15" x2="5" y2="15"></line>
+                    </svg>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ======================================================
+         VIEW 3: TIPE IKAN & INFORMASI SISTEM
+         ====================================================== -->
+    <div class="app-view" id="view-fish-info" data-view="fish-info">
+      <div class="view-page-header view-page-header-centered">
+        <div>
+          <h2 class="view-page-title">Tipe Ikan &amp; Informasi Sistem</h2>
+          <p class="view-page-subtitle">Informasi spesifikasi kolam dan pengaturan profil jenis ikan</p>
+        </div>
+      </div>
+
+      <!-- Pemilih Tipe Ikan: Tombol Bulat Logo Ikan dengan Animasi Turun Vertikal -->
+      <section class="fish-circle-dropdown-section" id="fishDropdownSection">
+        <div class="fish-circle-trigger-row">
+          <button type="button" class="fish-circle-btn" id="btnToggleFishDropdown" aria-expanded="false"
+            aria-controls="fishDropdownMenu" title="Pilih Tipe Ikan">
+            <img src="Logo/ambajaya_logo.png" alt="Logo Ikan" class="fish-circle-logo">
+          </button>
+          <div class="fish-circle-meta" id="fishCircleMetaTrigger">
+            <span class="fish-circle-label">Pilih Tipe Ikan</span>
+            <span class="fish-circle-hint">Tekan tombol logo ikan untuk membuka daftar</span>
+          </div>
+          <svg class="fish-circle-chevron" id="fishCircleChevron" width="18" height="18" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </div>
+
+        <div class="fish-dropdown-panel" id="fishDropdownMenu" aria-hidden="true">
+          <div class="fish-dropdown-inner">
+            <div class="fish-pill-buttons fish-pill-vertical" id="fishPillButtonsContainer">
+              <!-- Tombol Koki, Guppy, Ikan Mas, dan + Tambah Tipe Ikan di-render via JavaScript -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Catatan Penting & Panduan Pemasangan IoT -->
+      <section class="card panel-card system-info-card">
+        <div class="card-header system-info-header">
+          <div class="report-title-group">
+            <span class="section-icon-square" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="16" y1="13" x2="8" y2="13"></line>
+                <line x1="16" y1="17" x2="8" y2="17"></line>
+              </svg>
+            </span>
+            <div>
+              <h3>Catatan Penting &amp; Penerapan Sistem</h3>
+              <p class="card-subhead">Spesifikasi kolam dan perangkat pakan yang direkomendasikan</p>
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary btn-iot-guide" id="btnOpenIotGuide">
+            Cara Pemasangan Perangkat IoT
+          </button>
+        </div>
+        <div class="card-body">
+          <div class="system-specs-grid">
+            <div class="system-spec-box">
+              <span class="system-spec-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z">
+                  </path>
+                  <path d="M18 12v.5"></path>
+                  <path d="M16 17.93a9.77 9.77 0 0 1 0-11.86"></path>
+                  <path d="M7 10.67C5.4 9.5 3.6 9 2 9c.5 1.8.5 4.2 0 6 1.6 0 3.4-.5 5-1.67"></path>
+                </svg>
+              </span>
+              <div class="system-spec-content">
+                <span class="system-spec-label">KATEGORI IKAN</span>
+                <strong class="system-spec-value">Ikan Hias Kecil</strong>
+                <span class="system-spec-desc">Koki, Guppy, Ikan Mas, Cupang &amp; sejenisnya</span>
+              </div>
+            </div>
+
+            <div class="system-spec-box">
+              <span class="system-spec-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path
+                    d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z">
+                  </path>
+                  <path d="m3.3 7 8.7 5 8.7-5"></path>
+                  <path d="M12 22V12"></path>
+                </svg>
+              </span>
+              <div class="system-spec-content">
+                <span class="system-spec-label">UKURAN AKUARIUM</span>
+                <strong class="system-spec-value">40 &times; 30 &times; 30 cm</strong>
+                <span class="system-spec-desc">Volume daya tampung kisaran 40–60 Liter</span>
+              </div>
+            </div>
+
+            <div class="system-spec-box">
+              <span class="system-spec-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M7 4h10l1 3v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V7l1-3z"></path>
+                  <path d="M9 4V2h6v2"></path>
+                  <circle cx="10" cy="14" r="1"></circle>
+                  <circle cx="14" cy="14" r="1"></circle>
+                  <circle cx="12" cy="11.5" r="1"></circle>
+                </svg>
+              </span>
+              <div class="system-spec-content">
+                <span class="system-spec-label">KAPASITAS WADAH PAKAN</span>
+                <strong class="system-spec-value">Maks. 360 Gram</strong>
+                <span class="system-spec-desc">Dipantau otomatis via sensor ultrasonik HC-SR04</span>
+              </div>
+            </div>
+          </div>
+          <p class="system-info-note">
+            Sistem ini dirancang untuk ikan hias berukuran kecil seperti ikan koki, guppy, dan sejenisnya.
+            Gunakan akuarium berukuran 40 &times; 30 &times; 30 cm dengan kapasitas 40–60 liter, serta wadah pakan
+            berkapasitas maksimal 360 gram yang dipantau secara otomatis oleh sensor ultrasonik HC-SR04.
+          </p>
+        </div>
+      </section>
+    </div>
+
+    <!-- ======================================================
+         VIEW 4: KAMERA AR & QR CODE INFORMASI IKAN
+         ====================================================== -->
+    <div class="app-view" id="view-ar-camera" data-view="ar-camera">
+      <div class="view-page-header view-page-header-split">
+        <div class="view-page-header-text">
+          <h2 class="view-page-title">Kamera AR &amp; QR Code Ikan</h2>
+          <p class="view-page-subtitle">Arahkan kamera ke QR Code ikan untuk memunculkan kartu informasi AR secara langsung.</p>
+        </div>
+        <button type="button" class="btn btn-outline btn-open-history" id="btnScrollToQrGallery">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+            <path d="M14 14h3v3h-3z"></path>
+            <path d="M18 18h3v3h-3z"></path>
+            <path d="M14 20h2"></path>
+            <path d="M20 14v2"></path>
+          </svg>
+          <span>Lihat QR Code Ikan</span>
+        </button>
+      </div>
+
+      <!-- Panel Kamera AR Live -->
+      <section class="card panel-card ar-stage-card">
+        <div class="card-header ar-stage-header">
+          <div class="report-title-group">
+            <span class="section-icon-circle" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+                <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+                <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+                <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </span>
+            <div>
+              <h3>Pemindai Kamera AR</h3>
+              <p class="card-subhead">Deteksi QR realtime dengan pelacakan posisi &amp; kartu informasi melayang</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-body">
+          <!-- Viewport Kamera + Canvas Tracking + Floating AR HUD -->
+          <div class="ar-viewport" id="arViewport">
+            <video id="arVideo" class="ar-video" autoplay playsinline muted></video>
+            <canvas id="arOverlayCanvas" class="ar-overlay-canvas"></canvas>
+
+            <!-- Placeholder sebelum kamera aktif / jika izin ditolak -->
+            <div class="ar-placeholder" id="arPlaceholder">
+              <div class="ar-placeholder-icon" aria-hidden="true">
+                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                  <circle cx="12" cy="13" r="4"></circle>
+                </svg>
+              </div>
+              <h4 id="arPlaceholderTitle">Kamera AR Belum Aktif</h4>
+              <p id="arPlaceholderDesc">Tekan tombol <strong>Mulai Kamera AR</strong> di bawah lalu arahkan kamera ke QR Code ikan untuk memunculkan informasi lengkap.</p>
+              <button type="button" class="btn btn-primary" id="btnStartArOverlay">Mulai Kamera AR</button>
+            </div>
+
+            <!-- Bingkai Panduan Scan saat Kamera Aktif & Mencari QR -->
+            <div class="ar-reticle" id="arReticle" style="display: none;" aria-hidden="true">
+              <span class="ar-corner tl"></span>
+              <span class="ar-corner tr"></span>
+              <span class="ar-corner bl"></span>
+              <span class="ar-corner br"></span>
+              <span class="ar-scan-line"></span>
+              <span class="ar-reticle-hint">Arahkan ke QR Code Ikan</span>
+            </div>
+
+            <!-- panggung 3D Hologram AR (Melayang & mengikuti sudut QR secara realtime) -->
+            <div class="ar-3d-stage" id="ar3dStage" style="display: none;" role="region" aria-label="Hologram 3D AR Ikan">
+              <div class="ar-hud-card ar-hud-3d" id="arHudCard">
+                <button type="button" class="ar-hud-close" id="btnArCloseHud" title="Tutup &amp; Scan Ulang" aria-label="Tutup kartu AR">&times;</button>
+
+                <!-- Visual 3D Foto Ikan Melayang + Pedestal Hologram -->
+                <div class="ar-3d-fish-showcase">
+                  <div class="ar-holo-beam" aria-hidden="true"></div>
+                  <div class="ar-3d-fish-card-frame" id="arHudThumbWrap">
+                    <img id="arHudFishThumb" src="image/ikan_koki.jpeg" alt="Ikan" class="ar-hud-thumb">
+                    <span class="ar-3d-fish-shine" aria-hidden="true"></span>
+                  </div>
+                  <div class="ar-holo-pedestal" aria-hidden="true">
+                    <span class="ar-holo-ring ring-outer"></span>
+                    <span class="ar-holo-ring ring-inner"></span>
+                  </div>
+                  <div class="ar-3d-fish-caption">
+                    <span class="ar-hud-badge">AR 3D AKTIF</span>
+                    <h4 id="arHudFishName">Ikan Koki</h4>
+                    <span class="ar-hud-latin" id="arHudFishLatin">Carassius auratus</span>
+                  </div>
+                  <div class="ar-hud-specs-strip" id="arHudSpecsStrip">
+                    <span class="ar-hud-chip" id="arHudTempChip">Suhu Ideal: 20–24 °C</span>
+                    <span class="ar-hud-chip" id="arHudTurbChip">Keruh Maks: &lt; 25%</span>
+                  </div>
+                </div>
+
+                <!-- Panel 3D Informasi Lengkap Ikan -->
+                <div class="ar-3d-info-column">
+                  <div class="ar-hud-grid">
+                    <div class="ar-hud-block">
+                      <span class="ar-hud-label">Takaran Pakan per Hari</span>
+                      <p id="arHudDailyFeed">-</p>
+                    </div>
+
+                    <div class="ar-hud-block">
+                      <span class="ar-hud-label">Informasi Tentang Ikan</span>
+                      <p id="arHudFishInfo">-</p>
+                    </div>
+
+                    <div class="ar-hud-block ar-hud-block-danger">
+                      <span class="ar-hud-label">Tidak Boleh Dimakan (Pantangan)</span>
+                      <p id="arHudForbidden">-</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Toolbar Kontrol Kamera AR -->
+          <div class="ar-controls-bar">
+            <button type="button" class="btn btn-primary btn-sm" id="btnToggleArCamera">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                <circle cx="12" cy="13" r="4"></circle>
+              </svg>
+              <span id="btnToggleArCameraText">Mulai Kamera AR</span>
+            </button>
+
+            <button type="button" class="btn btn-outline btn-sm" id="btnSwitchArCamera" disabled>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <polyline points="1 20 1 14 7 14"></polyline>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+              </svg>
+              <span>Balik Kamera</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Panel Generator & Koleksi QR Code Ikan (Siap Scan & Download PNG) -->
+      <section class="card panel-card ar-qr-gallery-card" id="arQrGallerySection">
+        <div class="card-header system-info-header">
+          <div class="report-title-group">
+            <span class="section-icon-square" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"
+                stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                <path d="M14 14h3v3h-3z"></path>
+                <path d="M18 18h3v3h-3z"></path>
+              </svg>
+            </span>
+            <div>
+              <h3>QR Code Ikan (Siap Scan)</h3>
+              <p class="card-subhead">Scan QR Code di bawah menggunakan Kamera AR untuk menampilkan informasi lengkap ikan secara 3D.</p>
+            </div>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="ar-qr-grid" id="arQrCardsGrid">
+            <!-- Kartu QR setiap tipe ikan di-render otomatis oleh JavaScript -->
+          </div>
+        </div>
+      </section>
+    </div>
+
+  </main>
+
+  <!-- Modal Pengaturan Koneksi Arduino / ESP8266 / ESP32 -->
+  <div class="modal-backdrop" id="settingsModal" style="display: none;">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3>Pengaturan Koneksi Hardware Arduino</h3>
+        <button class="modal-close" id="btnCloseModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-text">
+          Website terhubung secara real-time ke mikrokontroler ESP32 menggunakan koneksi <strong>Firebase Cloud Realtime
+            Database</strong> atau <strong>IP WiFi Lokal</strong>.
+        </p>
+
+        <div class="form-group">
+          <label>Mode Operasi:</label>
+          <div class="radio-group">
+            <label class="radio-label">
+              <input type="radio" name="connMode" value="firebase" checked id="modeFb">
+              <span>Mode Firebase Cloud (ESP32 &amp; Database Real-time)</span>
+            </label>
+            <label class="radio-label">
+              <input type="radio" name="connMode" value="hardware" id="modeHw">
+              <span>Mode Hardware Langsung (IP ESP32 WiFi Lokal)</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Pengaturan Mode Firebase (PHP / Laravel) -->
+        <div id="firebaseSettingsFields">
+          <div class="form-group">
+            <label for="firebaseApiUrlInput">URL Endpoint Backend PHP / Laravel:</label>
+            <input type="text" id="firebaseApiUrlInput" placeholder="backend-php/api.php">
+            <small class="form-hint">
+              Contoh: <code>backend-php/api.php</code> (PHP Native) atau <code>http://localhost:8000/api/pond</code>
+              (Laravel).
+            </small>
+          </div>
+          <div class="form-group">
+            <label for="fbRefreshInterval">Interval Ambil Data Firebase (detik):</label>
+            <input type="number" id="fbRefreshInterval" value="3" min="1" max="60">
+          </div>
+          <button class="btn btn-outline btn-block" id="btnTestFirebase">
+            Uji Sambungan ke Firebase (via Backend)
+          </button>
+          <div id="testFirebaseResult" class="test-result-box" style="display: none;"></div>
+          <div class="guide-box" style="margin-top: 0.85rem;">
+            <h4>Tempat Memasukkan API Key Firebase</h4>
+            <p style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.45;">
+              Kunci API &amp; URL Firebase disimpan aman di file backend server:
+              <br>• <strong>PHP Native:</strong> Edit file <code>backend-php/firebase_config.php</code>
+              <br>• <strong>Laravel:</strong> Masukkan ke file <code>.env</code> (lihat
+              <code>laravel-backend/.env.example</code>)
+            </p>
+          </div>
+        </div>
+
+        <!-- Pengaturan Mode Hardware Langsung -->
+        <div id="hardwareSettingsFields" style="display: none;">
+          <div class="form-group">
+            <label for="arduinoIpInput">IP Address atau URL ESP32/Arduino:</label>
+            <input type="text" id="arduinoIpInput" placeholder="http://192.168.1.50">
+            <small class="form-hint">Contoh endpoint JSON sensor: <code>http://192.168.1.50/data</code></small>
+          </div>
+          <div class="form-group">
+            <label for="feedApiUrlInput">Endpoint Perintah Servo Pakan:</label>
+            <input type="text" id="feedApiUrlInput" placeholder="http://192.168.1.50/feed?gram=">
+            <small class="form-hint">Contoh: akan memanggil <code>http://192.168.1.50/feed?gram=25</code></small>
+          </div>
+          <div class="form-group">
+            <label for="refreshInterval">Interval Ambil Data Sensor (detik):</label>
+            <input type="number" id="refreshInterval" value="3" min="1" max="60">
+          </div>
+          <button class="btn btn-outline btn-block" id="btnTestConnection">
+            Uji Sambungan ke Arduino
+          </button>
+          <div id="testConnectionResult" class="test-result-box" style="display: none;"></div>
+        </div>
+
+        <!-- Kalibrasi Takaran Pakan (Gram per Detik) -->
+        <div class="guide-box" style="margin-top: 1rem;">
+          <h4>Kalibrasi Takaran Pakan (Gram per Detik)</h4>
+          <p style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.45; margin-bottom: 0.75rem;">
+            Tekan tombol uji agar katup servo terbuka <strong>1 detik (1 siklus)</strong>, timbang pelet yang keluar,
+            lalu masukkan hasilnya di bawah ini.
+          </p>
+          <div class="form-group">
+            <label for="feederGramPerSecInput">Hasil Keluar per 1 Detik (gram):</label>
+            <input type="number" id="feederGramPerSecInput" value="10" min="0.5" max="100" step="0.5" disabled>
+            <small class="form-hint" id="calibrationPreviewHint">Uji kalibrasi servo dinonaktifkan pada Mode Expo.</small>
+          </div>
+          <button type="button" class="btn btn-outline btn-block btn-servo-locked" id="btnTestFeederCalibration" disabled aria-disabled="true">
+            Uji Kalibrasi Servo Dikunci (Mode Expo)
+          </button>
+          <div id="testCalibrationResult" class="test-result-box" style="display: none;"></div>
+        </div>
+
+        <!-- Panduan Singkat Skema Hardware -->
+        <div class="guide-box">
+          <h4>Konfigurasi Hardware yang Digunakan</h4>
+          <ul>
+            <li><strong>Sensor Suhu:</strong> DS18B20 (Waterproof) terpasang di GPIO 4 (Pull-Up 4.7kΩ)</li>
+            <li><strong>Sensor Kekeruhan:</strong> Turbidity Sensor Gravity Analog di GPIO 34 (ADC1)</li>
+            <li><strong>Level Pakan Tabung:</strong> Sensor Ultrasonik HC-SR04 di GPIO 16 (TRIG) &amp; GPIO 17 (ECHO)
+            </li>
+            <li><strong>Motor Servo Dispenser:</strong> SG90 / MG995 terpasang di GPIO 18</li>
+            <li><strong>Mikrokontroler:</strong> ESP32 DevKit V1 terhubung ke WiFi rumah / Hotspot</li>
+          </ul>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" id="btnCancelSettings">Batal</button>
+        <button class="btn btn-primary" id="btnSaveSettings">Simpan Perubahan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Popup Panduan Pemasangan Perangkat IoT -->
+  <div class="modal-backdrop" id="iotGuideModal" style="display: none;">
+    <div class="modal-dialog modal-dialog-lg">
+      <div class="modal-header">
+        <div>
+          <h3>Panduan Pemasangan Perangkat IoT</h3>
+          <p class="card-subhead" style="margin-top: 2px;">Langkah perakitan hardware, sensor kolam, servo, dan
+            konfigurasi ESP32</p>
+        </div>
+        <button class="modal-close" id="btnCloseIotGuideModal" title="Tutup Modal">&times;</button>
+      </div>
+      <div class="modal-body">
+
+        <!-- Ringkasan Sistem -->
+        <div class="iot-guide-intro">
+          <p>
+            <strong>Sistem Otomasi Pakan &amp; Monitoring Kolam (Ambajaya Fish)</strong> menggunakan mikrokontroler
+            <strong>ESP32</strong> yang terhubung ke sensor kualitas air kolam dan motor servo dispenser pakan.
+            Perangkat berkomunikasi secara <em>real-time</em> dengan dashboard ini menggunakan <strong>Firebase Cloud
+              Database</strong> atau <strong>Koneksi Langsung WiFi Lokal</strong>.
+          </p>
+        </div>
+
+        <!-- 1. Daftar Komponen -->
+        <h4 class="iot-section-title">1. Komponen &amp; Modul yang Diperlukan</h4>
+        <ul
+          style="font-size: 0.85rem; color: var(--text-main); line-height: 1.6; padding-left: 1.25rem; margin-bottom: 1rem;">
+          <li><strong>ESP32 DevKit V1</strong> (Mikrokontroler utama dengan WiFi built-in).</li>
+          <li><strong>Sensor Suhu DS18B20 (Waterproof)</strong> + Resistor 4.7kΩ (untuk jalur data pull-up).</li>
+          <li><strong>Sensor Kekeruhan Air (Analog Turbidity Sensor Gravity)</strong> + Modul Driver ADC.</li>
+          <li><strong>Motor Servo Feeder (SG90 / MG995)</strong> untuk membuka dan menutup corong pakan ikan.</li>
+          <li><strong>Sensor Jarak Ultrasonik HC-SR04</strong> untuk mengukur ketinggian stok permukaan pakan di tabung
+            secara non-kontak.</li>
+          <li><strong>Adaptor Catu Daya 5V (2A - 3A)</strong> dan kabel jumper.</li>
+        </ul>
+
+        <!-- 2. Tabel Skema Pinout -->
+        <div
+          style="display: flex; justify-content: space-between; align-items: center; margin: 1.25rem 0 0.65rem 0; padding-bottom: 0.35rem; border-bottom: 1px solid var(--border);">
+          <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--text-main); margin: 0;">2. Skema Pengkabelan
+            (Wiring Pin ESP32)</h4>
+          <button type="button" class="btn btn-outline btn-sm" id="btnCopyPinout"
+            style="padding: 0.2rem 0.55rem; font-size: 0.75rem;">
+            Salin Pin
+          </button>
+        </div>
+        <div class="iot-table-wrapper">
+          <table class="iot-table">
+            <thead>
+              <tr>
+                <th style="width: 26%;">Komponen &amp; Sensor</th>
+                <th style="width: 24%;">Kabel Sensor</th>
+                <th style="width: 22%;">Pin ESP32</th>
+                <th style="width: 28%;">Panduan &amp; Catatan Teknis</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="col-component">
+                  <div class="component-cell">
+                    <span class="comp-icon">🌡️</span>
+                    <div>
+                      <strong class="comp-name">Sensor Suhu DS18B20</strong>
+                      <span class="comp-tag">Probe Logam Waterproof</span>
+                    </div>
+                  </div>
+                </td>
+                <td class="col-wire">
+                  <div class="wire-list">
+                    <span class="wire-item wire-red"><i class="wire-dot"></i> Merah (VCC)</span>
+                    <span class="wire-item wire-black"><i class="wire-dot"></i> Hitam (GND)</span>
+                    <span class="wire-item wire-yellow"><i class="wire-dot"></i> Kuning (Data)</span>
+                  </div>
+                </td>
+                <td class="col-pin">
+                  <div class="pin-list">
+                    <span class="pin-badge pin-power">3.3V / 5V</span>
+                    <span class="pin-badge pin-gnd">GND</span>
+                    <span class="pin-badge pin-gpio">GPIO 4 (D4)</span>
+                  </div>
+                </td>
+                <td class="col-note">
+                  Wajib pasang <strong>resistor 4.7kΩ</strong> antara pin VCC dan Data sebagai pull-up bus OneWire.
+                </td>
+              </tr>
+              <tr>
+                <td class="col-component">
+                  <div class="component-cell">
+                    <span class="comp-icon">💧</span>
+                    <div>
+                      <strong class="comp-name">Sensor Kekeruhan Air</strong>
+                      <span class="comp-tag">Gravity Analog Turbidity</span>
+                    </div>
+                  </div>
+                </td>
+                <td class="col-wire">
+                  <div class="wire-list">
+                    <span class="wire-item wire-red"><i class="wire-dot"></i> VCC (+5V)</span>
+                    <span class="wire-item wire-black"><i class="wire-dot"></i> GND</span>
+                    <span class="wire-item wire-blue"><i class="wire-dot"></i> AOUT (Analog)</span>
+                  </div>
+                </td>
+                <td class="col-pin">
+                  <div class="pin-list">
+                    <span class="pin-badge pin-power">5V</span>
+                    <span class="pin-badge pin-gnd">GND</span>
+                    <span class="pin-badge pin-gpio">GPIO 34 (ADC1)</span>
+                  </div>
+                </td>
+                <td class="col-note">
+                  Wajib di <strong>ADC1 (GPIO 34)</strong> karena seluruh pin ADC2 dimatikan ESP32 saat WiFi aktif.
+                </td>
+              </tr>
+              <tr>
+                <td class="col-component">
+                  <div class="component-cell">
+                    <span class="comp-icon">⚙️</span>
+                    <div>
+                      <strong class="comp-name">Motor Servo Feeder</strong>
+                      <span class="comp-tag">SG90 / MG995 Corong</span>
+                    </div>
+                  </div>
+                </td>
+                <td class="col-wire">
+                  <div class="wire-list">
+                    <span class="wire-item wire-red"><i class="wire-dot"></i> Merah (Power +5V)</span>
+                    <span class="wire-item wire-black"><i class="wire-dot"></i> Coklat / Hitam (GND)</span>
+                    <span class="wire-item wire-orange"><i class="wire-dot"></i> Oranye (Signal)</span>
+                  </div>
+                </td>
+                <td class="col-pin">
+                  <div class="pin-list">
+                    <span class="pin-badge pin-power">5V Eksternal</span>
+                    <span class="pin-badge pin-gnd">GND (Common)</span>
+                    <span class="pin-badge pin-gpio">GPIO 18</span>
+                  </div>
+                </td>
+                <td class="col-note">
+                  Disarankan gunakan catu daya 5V terpisah dan <strong>satukan semua GND (Common Ground)</strong>.
+                </td>
+              </tr>
+              <tr>
+                <td class="col-component">
+                  <div class="component-cell">
+                    <span class="comp-icon">📡</span>
+                    <div>
+                      <strong class="comp-name">Sensor Ultrasonik</strong>
+                      <span class="comp-tag">HC-SR04 Level Pakan</span>
+                    </div>
+                  </div>
+                </td>
+                <td class="col-wire">
+                  <div class="wire-list">
+                    <span class="wire-item wire-red"><i class="wire-dot"></i> VCC (+5V)</span>
+                    <span class="wire-item wire-black"><i class="wire-dot"></i> GND</span>
+                    <span class="wire-item wire-purple"><i class="wire-dot"></i> TRIG (Trigger)</span>
+                    <span class="wire-item wire-green"><i class="wire-dot"></i> ECHO (Echo)</span>
+                  </div>
+                </td>
+                <td class="col-pin">
+                  <div class="pin-list">
+                    <span class="pin-badge pin-power">5V</span>
+                    <span class="pin-badge pin-gnd">GND</span>
+                    <span class="pin-badge pin-gpio">GPIO 16</span>
+                    <span class="pin-badge pin-gpio">GPIO 17</span>
+                  </div>
+                </td>
+                <td>Dipasang di penutup atas wadah pakan menghadap ke bawah pelet. Mengukur jarak permukaan pakan secara
+                  non-kontak.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 3. Langkah Pemasangan Fisik -->
+        <h4 class="iot-section-title">3. Langkah Pemasangan Fisik di Kolam / Akuarium</h4>
+        <div class="iot-steps-list">
+          <div class="iot-step-item">
+            <div class="iot-step-num">1</div>
+            <div class="iot-step-body">
+              <h4>Pemasangan Probe Suhu Logam Waterproof</h4>
+              <p>Celupkan ujung probe stainless steel DS18B20 ke dalam air kolam sekitar 10–20 cm dari permukaan.
+                Ikatkan kabel ke tepi kolam agar tidak mudah terbawa pusaran arus air.</p>
+            </div>
+          </div>
+
+          <div class="iot-step-item">
+            <div class="iot-step-num">2</div>
+            <div class="iot-step-body">
+              <h4>Pemasangan Probe Sensor Kekeruhan (Turbidity)</h4>
+              <p>Tempatkan probe kaca sensor kekeruhan pada air yang mengalir tenang dan hindari gelembung aerator
+                langsung. <strong>PERHATIAN:</strong> Hanya celupkan probe sensor, jangan merendam modul PCB driver ke
+                dalam air!</p>
+            </div>
+          </div>
+
+          <div class="iot-step-item">
+            <div class="iot-step-num">3</div>
+            <div class="iot-step-body">
+              <h4>Perakitan Wadah Pakan &amp; Sensor Ultrasonik HC-SR04</h4>
+              <p>Pasangkan sensor ultrasonik HC-SR04 di bagian penutup atas tabung menghadap ke bawah menuju pelet
+                (jarak ukur 2,1–10,16 cm, kapasitas maksimal 360 gram).
+                Pasang motor servo pada corong bawah untuk membuka dan menutup celah pakan secara presisi.</p>
+            </div>
+          </div>
+
+          <div class="iot-step-item">
+            <div class="iot-step-num">4</div>
+            <div class="iot-step-body">
+              <h4>Pengkabelan Sumber Daya Bersama (Common Ground)</h4>
+              <p>Hubungkan adaptor 5V (2A - 3A). Pastikan seluruh kabel GND (ESP32, servo, dan modul sensor) terhubung
+                satu sama lain (Common Ground) agar mikrokontroler tidak restart saat servo bergerak.</p>
+            </div>
+          </div>
+
+          <div class="iot-step-item">
+            <div class="iot-step-num">5</div>
+            <div class="iot-step-body">
+              <h4>Upload Kode Program Arduino IDE</h4>
+              <p>Buka file <code>arduino_code/arduino_code.ino</code> di <strong>Arduino IDE</strong>. Masukkan nama
+                WiFi (SSID) &amp; kata sandi Anda, lalu klik <strong>Upload</strong>. Alat akan otomatis terhubung ke
+                sistem cloud Firebase.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tips Keamanan -->
+        <div class="iot-alert-box">
+          <strong>Catatan &amp; Tips Tambahan:</strong>
+          <br>• Simpan board ESP32 dan modul rangkaian di dalam kotak plastik pelindung (waterproof project box).
+          <br>• Gunakan pelet pakan butiran kecil (0.5 mm – 1.5 mm) yang dirancang khusus untuk jenis ikan hias.
+          <br>• Anda dapat menguji sambungan alat langsung melalui menu <strong>Pengaturan Alat</strong> di pojok
+          kanan atas dashboard.
+        </div>
+
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="btnIotGuideToSettings">Buka Pengaturan Alat</button>
+        <button type="button" class="btn btn-primary" id="btnCloseIotGuideBottom">Saya Mengerti &amp; Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Kelola & Tambah Tipe Ikan -->
+  <div class="modal-backdrop" id="fishTypeModal" style="display: none;">
+    <div class="modal-dialog modal-dialog-lg">
+      <div class="modal-header">
+        <h3 id="fishModalTitle">Pilih &amp; Kelola Tipe Ikan</h3>
+        <button class="modal-close" id="btnCloseFishModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-text" id="fishModalIntroText">
+          Pilih tipe ikan yang sedang Anda pelihara. Ambang batas parameter suhu ideal, toleransi kekeruhan, dan
+          rekomendasi pakan akan otomatis disesuaikan secara real-time.
+        </p>
+
+        <!-- Daftar Tipe Ikan Tersedia (Koki, Guppy, Ikan Mas, dll) -->
+        <h4 class="iot-section-title" id="fishModalListTitle">Daftar Tipe Ikan Tersedia</h4>
+        <div class="fish-cards-grid" id="fishCardsList">
+          <!-- Di-render secara dinamis oleh JavaScript -->
+        </div>
+
+        <!-- Bagian Tambah Tipe Ikan Baru -->
+        <div class="add-fish-section" id="addFishSection">
+          <div class="add-fish-header">
+            <h4 class="iot-section-title" style="margin: 0; border-bottom: none;">Tambah Tipe Ikan Baru</h4>
+            <button type="button" class="btn btn-sm btn-outline" id="btnToggleAddFishForm">+ Buka Form</button>
+          </div>
+
+          <div id="addFishFormBox" class="add-fish-form-box" style="display: none;">
+            <div class="form-group">
+              <label for="newFishName">Nama Ikan:</label>
+              <input type="text" id="newFishName" placeholder="Contoh: Ikan Cupang / Koi / Molly">
+            </div>
+            <div class="form-group">
+              <label for="newFishImageInput">Gambar / Foto Ikan (Opsional):</label>
+              <div class="fish-upload-row">
+                <div class="fish-upload-preview" id="newFishImagePreviewBox">
+                  <img id="newFishImagePreview" src="" alt="Preview Foto Ikan" style="display: none;">
+                  <span class="fish-upload-placeholder" id="newFishImagePlaceholder" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                      <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                      <polyline points="21 15 16 10 5 21"></polyline>
+                    </svg>
+                  </span>
+                </div>
+                <div class="fish-upload-controls">
+                  <div class="fish-upload-btn-row">
+                    <label for="newFishImageInput" class="btn btn-sm btn-outline fish-upload-trigger">
+                      Pilih Gambar
+                    </label>
+                    <input type="file" id="newFishImageInput" accept="image/*" class="sr-only">
+                    <button type="button" class="btn-link-subtle fish-upload-clear" id="btnClearFishImage"
+                      style="display: none;">Hapus foto</button>
+                  </div>
+                  <small class="form-hint" id="newFishImageHint">Format JPG/PNG/WebP. Gambar akan tampil di samping tombol tipe ikan.</small>
+                </div>
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="newFishTempMin">Suhu Minimal Ideal (°C):</label>
+                <input type="number" id="newFishTempMin" value="24" min="15" max="35">
+              </div>
+              <div class="form-group">
+                <label for="newFishTempMax">Suhu Maksimal Ideal (°C):</label>
+                <input type="number" id="newFishTempMax" value="28" min="15" max="35">
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="newFishTurbMax">Batas Kekeruhan Maksimal (%):</label>
+              <input type="number" id="newFishTurbMax" value="30" min="5" max="90">
+            </div>
+            <div class="form-group">
+              <label for="newFishFeedDesc">Takaran &amp; Jadwal Pakan per Hari:</label>
+              <input type="text" id="newFishFeedDesc" placeholder="Contoh: 2x sehari (15-20 gram/hari), pelet mikro 1 mm">
+            </div>
+            <div class="form-group">
+              <label for="newFishNotes">Informasi Tentang Ikan:</label>
+              <textarea id="newFishNotes" rows="2"
+                placeholder="Keterangan singkat kebutuhan air, karakter, atau habitat ikan..."></textarea>
+            </div>
+            <div class="form-group">
+              <label for="newFishForbidden">Pantangan / Tidak Boleh Dimakan:</label>
+              <textarea id="newFishForbidden" rows="2"
+                placeholder="Contoh: Roti, nasi, makanan berminyak/berbumbu, pakan basi atau terlalu besar..."></textarea>
+            </div>
+            <button type="button" class="btn btn-primary btn-block" id="btnSaveNewFish">
+              Simpan Tipe Ikan Baru
+            </button>
+          </div>
+        </div>
+
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="btnCloseFishModalBottom">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Popup Lightbox: Riwayat Catatan Suhu & Kekeruhan -->
+  <div class="modal-backdrop lightbox-backdrop" id="waterHistoryModal" style="display: none;" role="dialog"
+    aria-modal="true" aria-labelledby="waterHistoryModalTitle">
+    <div class="modal-dialog modal-dialog-lg lightbox-dialog">
+      <div class="modal-header">
+        <div>
+          <h3 id="waterHistoryModalTitle">Riwayat Catatan Suhu &amp; Kekeruhan</h3>
+          <p class="card-subhead" style="margin-top: 2px;">Diperbarui otomatis berkala dari sensor kolam</p>
+        </div>
+        <button type="button" class="modal-close" id="btnCloseWaterHistory" title="Tutup Riwayat"
+          aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body lightbox-body">
+        <div class="water-readings-list water-readings-lightbox-list" id="waterReadingsList">
+          <!-- Diisi secara dinamis via JavaScript -->
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="btnCloseWaterHistoryBottom">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer Standar -->
+  <footer class="app-footer">
+    <div class="footer-container">
+      <p>© 2026 Sistem Monitoring Kolam & Pakan Ikan Otomatis. Dibuat dengan HTML, CSS, dan JavaScript murni.</p>
+      <p class="footer-sub">Kompatibel untuk Layar Laptop, Tablet, dan Handphone.</p>
+    </div>
+  </footer>
+
+  <!-- Mobile Bottom Navigation Toolbar (Tampil Otomatis di Layar Handphone / Android) -->
+  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Navigasi Bawah Handphone">
+    <button type="button" class="mobile-nav-item active" data-nav-view="dashboard" aria-label="Beranda">
+      <span class="mobile-nav-pill">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="9" rx="1.5"></rect>
+          <rect x="14" y="3" width="7" height="5" rx="1.5"></rect>
+          <rect x="14" y="12" width="7" height="9" rx="1.5"></rect>
+          <rect x="3" y="16" width="7" height="5" rx="1.5"></rect>
+        </svg>
+      </span>
+      <span class="mobile-nav-label">Beranda</span>
+    </button>
+
+    <button type="button" class="mobile-nav-item" data-nav-view="water-report" aria-label="Laporan Air">
+      <span class="mobile-nav-pill">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+          <line x1="16" y1="13" x2="8" y2="13"></line>
+          <line x1="16" y1="17" x2="8" y2="17"></line>
+        </svg>
+      </span>
+      <span class="mobile-nav-label">Laporan</span>
+    </button>
+
+    <button type="button" class="mobile-nav-item" data-nav-view="ar-camera" aria-label="Kamera AR Ikan">
+      <span class="mobile-nav-pill">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+          <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+          <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+          <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+          <circle cx="12" cy="12" r="3"></circle>
+        </svg>
+      </span>
+      <span class="mobile-nav-label">AR Scan</span>
+    </button>
+
+    <button type="button" class="mobile-nav-item" data-nav-view="fish-info" aria-label="Tipe Ikan dan Info">
+      <span class="mobile-nav-pill">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"></circle>
+          <line x1="12" y1="16" x2="12" y2="12"></line>
+          <line x1="12" y1="8" x2="12.01" y2="8"></line>
+        </svg>
+      </span>
+      <span class="mobile-nav-label">Tipe Ikan</span>
+    </button>
+
+    <button type="button" class="mobile-nav-item" id="mobileNavIotGuide" aria-label="Panduan Pemasangan IoT">
+      <span class="mobile-nav-pill">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path
+            d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z">
+          </path>
+        </svg>
+      </span>
+      <span class="mobile-nav-label">Panduan</span>
+    </button>
+  </nav>
+
+  <!-- Library QR Code Generator & Real-time AR QR Scanner -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+  <script src="script.js"></script>
+</body>
+
+</html>

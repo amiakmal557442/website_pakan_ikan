@@ -3585,21 +3585,6 @@ function renderArQrGallery() {
       }
       </div>
 
-      <div class="ar-qr-meta-list">
-        <div class="ar-qr-meta-item">
-          <strong>Pakan / Hari:</strong>
-          <span>${escapeHtmlAttr(d.dailyFeed)}</span>
-        </div>
-        <div class="ar-qr-meta-item">
-          <strong>Info Ikan:</strong>
-          <span>${escapeHtmlAttr(d.info)}</span>
-        </div>
-        <div class="ar-qr-meta-item ar-qr-meta-danger">
-          <strong>Tidak Boleh Dimakan:</strong>
-          <span>${escapeHtmlAttr(d.forbidden)}</span>
-        </div>
-      </div>
-
       <div class="ar-qr-card-actions">
         <button type="button" class="btn btn-primary btn-sm btn-ar-download-qr">Download PNG</button>
       </div>

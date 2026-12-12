@@ -1018,10 +1018,6 @@
               <p class="card-subhead">Deteksi QR realtime dengan pelacakan posisi &amp; kartu informasi melayang</p>
             </div>
           </div>
-          <div class="ar-status-pill" id="arCameraStatus">
-            <span class="status-dot checking" id="arCameraDot"></span>
-            <span id="arCameraStatusText">Kamera siap diaktifkan</span>
-          </div>
         </div>
 
         <div class="card-body">
@@ -1124,17 +1120,6 @@
               </svg>
               <span>Balik Kamera</span>
             </button>
-
-            <label for="arImageScanInput" class="btn btn-outline btn-sm ar-upload-scan-btn">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-                <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                <polyline points="21 15 16 10 5 21"></polyline>
-              </svg>
-              <span>Scan dari Foto QR</span>
-            </label>
-            <input type="file" id="arImageScanInput" accept="image/*" class="sr-only">
           </div>
         </div>
       </section>
@@ -1154,13 +1139,10 @@
               </svg>
             </span>
             <div>
-              <h3>QR Code Ikan (Siap Scan &amp; Cetak)</h3>
-              <p class="card-subhead">Setiap QR berisi tipe ikan, takaran pakan per hari, informasi ikan, serta makanan yang tidak boleh diberikan.</p>
+              <h3>QR Code Ikan (Siap Scan)</h3>
+              <p class="card-subhead">Scan QR Code di bawah menggunakan Kamera AR untuk menampilkan informasi lengkap ikan secara 3D.</p>
             </div>
           </div>
-          <button type="button" class="btn btn-outline btn-sm" id="btnPrintAllQr">
-            Cetak Semua QR
-          </button>
         </div>
         <div class="card-body">
           <div class="ar-qr-grid" id="arQrCardsGrid">
